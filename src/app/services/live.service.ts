@@ -1,6 +1,5 @@
 import { Injectable } from '@angular/core';
 import moment from 'moment';
-import { AskTurn, GeminiModel, GeminiResponse, FALLBACK_MODEL, answerText, buildRequest, pickModel } from '../features/ask';
 import { CROWD_RADIUS_KM, FootballResponse, NearbyEvent, TicketmasterResponse, footballCandidates, ticketmasterNearby } from '../features/crowd';
 import { AviationstackResponse, FlightStatus, parseAviationstack } from '../features/flight-status';
 import { TomTomRoute, distanceKm, geohash, routeSummary, routeTtlMs } from '../features/travel';
@@ -97,27 +96,5 @@ export class LiveService {
     }
 
     return found.sort((a, b) => a.start.getTime() - b.start.getTime());
-  }
-
-  // -- Ask your calendar (Gemini) --
-
-  async ask(question: string, events: Event[], calendars: CalendarInfo[], history: AskTurn[] = []): Promise<string> {
-    const key = encodeURIComponent(this.integrations.getKey('gemini') ?? '');
-    const base = 'https://generativelanguage.googleapis.com/v1beta';
-    let model = FALLBACK_MODEL;
-    try {
-      // Google renames and retires models often; pick from what this key can use today
-      const list = await this.integrations.request<{ models?: GeminiModel[] }>('gemini', `${base}/models?pageSize=200&key=${key}`, {
-        cacheKey: 'gemini:models',
-        ttlMs: 24 * HOUR,
-      });
-      model = pickModel(list.models ?? []);
-    } catch {
-      // Fall back to the default model
-    }
-    const response = await this.integrations.request<GeminiResponse>('gemini', `${base}/${model}:generateContent?key=${key}`, {
-      body: buildRequest(question, events, calendars, undefined, history),
-    });
-    return answerText(response);
   }
 }

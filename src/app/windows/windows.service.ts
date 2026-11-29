@@ -5,9 +5,8 @@ import { EventsListParameters } from './events-list/events-list.component';
 import { EditEventParameters } from './event-edit/event-edit.component';
 import { LeavePlannerParameters } from './leave-planner/leave-planner.component';
 import { YearReviewParameters } from './year-review/year-review.component';
-import { AskCalendarParameters } from './ask-calendar/ask-calendar.component';
 
-type WindowType = 'list-events' | 'edit-event' | 'leave-planner' | 'year-review' | 'ask-calendar';
+type WindowType = 'list-events' | 'edit-event' | 'leave-planner' | 'year-review';
 
 export interface WindowParameters {
   date: Date;
@@ -17,8 +16,7 @@ export type WindowParametersType =
   | EventsListParameters
   | EditEventParameters
   | LeavePlannerParameters
-  | YearReviewParameters
-  | AskCalendarParameters;
+  | YearReviewParameters;
 
 interface Window {
   type: WindowType;

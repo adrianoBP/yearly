@@ -23,7 +23,6 @@ import { DatePickerComponent } from '../../shared/date-picker/date-picker.compon
 import { SyncService } from '../../services/sync.service';
 import { FeaturesService } from '../../services/features.service';
 import { YearReviewParameters } from '../../windows/year-review/year-review.component';
-import { AskCalendarParameters } from '../../windows/ask-calendar/ask-calendar.component';
 import { SearchCommand, SearchComponent } from './search/search.component';
 import { CountdownsService } from '../../services/countdowns.service';
 import { Pin, countdown } from '../../features/countdowns';
@@ -56,7 +55,6 @@ export class HomeComponent {
   reviewIcon = lucide.ChartColumn;
   typeIcon = lucide.Keyboard;
   moreIcon = lucide.Ellipsis;
-  askIcon = lucide.MessagesSquare;
   searchIcon = lucide.Search;
   closeIcon = lucide.X;
   todayIcon = lucide.CalendarDays;
@@ -156,9 +154,9 @@ export class HomeComponent {
   }
 
   /** Shows the year of `value` (YYYY-MM-DD), then pulses and focuses that day */
-  jumpTo(value: string) {
+  jumpTo(value: string): Promise<void> {
     const date = moment(value, 'YYYY-MM-DD', true);
-    if (!date.isValid()) return;
+    if (!date.isValid()) return Promise.resolve();
 
     const highlight = () => {
       const day = document.getElementById(`day-${date.date()}-${date.month()}-${date.year()}`);
@@ -173,8 +171,9 @@ export class HomeComponent {
       );
     };
 
-    if (date.year() === this.year) highlight();
-    else this.changeYear(date.year()).then(highlight);
+    if (date.year() !== this.year) return this.changeYear(date.year()).then(highlight);
+    highlight();
+    return Promise.resolve();
   }
 
   previewTime(event: Event): string {
@@ -508,38 +507,40 @@ export class HomeComponent {
       this.pickNewEventDay(date, side);
       return;
     }
+    this.openDay(date, events, side);
+  }
 
-    {
-      const parameters: EventsListParameters = {
-        events,
-        date,
-        onEventUpdated: (updated) =>
-          this.setEvents([...this.events.filter((event) => event.id !== updated.id), updated]),
-      };
-      this.windowsService.openWindow(
-        'list-events',
-        parameters,
-        side,
-        async (
-          {
-            deletedEvents,
-            updatedEvents,
-          }: {
-            deletedEvents: Event[];
-            updatedEvents: Event[];
-          } = { deletedEvents: [], updatedEvents: [] }
-        ) => {
-          // Reflect changes in the calendar
-          const changedIds = [...deletedEvents, ...updatedEvents].map((event) => event.id);
-          if (changedIds.length > 0) {
-            this.setEvents([
-              ...this.events.filter((event) => !changedIds.includes(event.id)),
-              ...updatedEvents,
-            ]);
-          }
+  /** The day's panel, listing its events */
+  private openDay(date: Date, events: Event[], side: 'left' | 'right') {
+    const parameters: EventsListParameters = {
+      events,
+      date,
+      onEventUpdated: (updated) =>
+        this.setEvents([...this.events.filter((event) => event.id !== updated.id), updated]),
+    };
+    this.windowsService.openWindow(
+      'list-events',
+      parameters,
+      side,
+      async (
+        {
+          deletedEvents,
+          updatedEvents,
+        }: {
+          deletedEvents: Event[];
+          updatedEvents: Event[];
+        } = { deletedEvents: [], updatedEvents: [] }
+      ) => {
+        // Reflect changes in the calendar
+        const changedIds = [...deletedEvents, ...updatedEvents].map((event) => event.id);
+        if (changedIds.length > 0) {
+          this.setEvents([
+            ...this.events.filter((event) => !changedIds.includes(event.id)),
+            ...updatedEvents,
+          ]);
         }
-      );
-    }
+      }
+    );
   }
 
   private pickNewEventDay(date: Date, side: 'left' | 'right') {
@@ -620,7 +621,6 @@ export class HomeComponent {
       { label: 'Today', icon: this.todayIcon, run: () => this.goToToday() },
       { label: 'New event', icon: this.addEventIcon, run: () => this.calendarService.isAddingEvent || this.toggleAddEvent() },
       ...(on('text-events') ? [{ label: 'Type a new event', icon: this.typeIcon, run: () => this.typeNewEvent() }] : []),
-      ...(on('ask-calendar') ? [{ label: 'Ask your calendar', icon: this.askIcon, run: () => this.openAskCalendar() }] : []),
       ...(on('leave-planner') ? [{ label: 'Leave planner', icon: this.leaveIcon, run: () => this.openLeavePlanner() }] : []),
       ...(on('year-review') ? [{ label: 'Year in review', icon: this.reviewIcon, run: () => this.openYearReview() }] : []),
       { label: 'Settings', icon: this.cogIcon, run: () => this.router.navigate(['/settings']) },
@@ -636,12 +636,18 @@ export class HomeComponent {
   }
 
   /** Shows the pinned event's day and opens its details (once its year has loaded) */
-  openPin(pin: Pin) {
+  async openPin(pin: Pin) {
     const date = moment(pin.start);
-    this.jumpTo(date.format('YYYY-MM-DD'));
+    const shown = this.jumpTo(date.format('YYYY-MM-DD'));
     const loaded = [...this.yearCache.values()].flat();
     const event = loaded.find((e) => e.id === pin.id);
-    if (!event) return;
+    if (!event) {
+      // A pinned day (or an event whose year hasn't loaded): its panel, once its year is on screen
+      // shortcut: a year not fetched yet lists no events; wait for loadEventsIntoCalendars if that comes up
+      await shown;
+      this.openDay(date.toDate(), this.eventsByDay.get(dayKey(date.toDate())) ?? [], 'right');
+      return;
+    }
     const details = { ...event, canEdit: canEditEvent(event, this.userService.emailAddress) } as EventDisplayDetails;
     const neighbours = loaded.filter((e) => e.id !== event.id && e.startMoment.isSame(date, 'day'));
     this.windowsService.openWindow(
@@ -794,17 +800,6 @@ export class HomeComponent {
 
   openLeavePlanner() {
     this.windowsService.openWindow('leave-planner', { date: new Date(this.year, 0, 1) }, 'right');
-  }
-
-  openAskCalendar() {
-    const parameters: AskCalendarParameters = {
-      date: new Date(this.year, 0, 1),
-      events: this.events.filter((e) => e.id !== TEMP_EVENT_ID),
-      // The whole history: from 2000 until two years ahead (repeating events need an end to be listed)
-      loadAllEvents: () => this.fetchRange(new Date(2000, 0, 1), new Date(new Date().getFullYear() + 2, 11, 31, 23, 59, 59)),
-      calendars: this.calendars.map((c) => ({ id: c.id, name: this.calendarService.getCalendarName(c), colour: c.backgroundColor })),
-    };
-    this.windowsService.openWindow('ask-calendar', parameters, 'right');
   }
 
   openYearReview() {

@@ -1,6 +1,7 @@
 import { Component, Inject } from '@angular/core';
 import { AuthService } from '../../services/api/auth.service';
 import { Router } from '@angular/router';
+import { UtilService } from '../../services/util.service';
 
 @Component({
   selector: 'app-landing',
@@ -8,7 +9,11 @@ import { Router } from '@angular/router';
   styleUrl: './landing.component.css',
 })
 export class LandingComponent {
-  constructor(public authService: AuthService, @Inject(Router) private router: Router) {}
+  constructor(
+    public authService: AuthService,
+    public utilService: UtilService,
+    @Inject(Router) private router: Router
+  ) {}
 
   async login() {
     await this.authService.getAccessTokenAsync();

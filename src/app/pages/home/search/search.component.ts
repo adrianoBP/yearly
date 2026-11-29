@@ -4,7 +4,15 @@ import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import { Event } from '../../../interfaces/event.interface';
 import { dateQuery, searchEvents } from '../../../features/search';
-import { when } from '../../../features/ask';
+
+const isAllDay = (e: Event) => e.startMoment.format('HH:mm') === '00:00' && e.endMoment.format('HH:mm') === '00:00';
+
+function when(e: Event, withYear: boolean): string {
+  const day = withYear ? 'ddd D MMM YYYY' : 'ddd D MMM';
+  if (!isAllDay(e)) return `${e.startMoment.format(day)}, ${e.startMoment.format('HH:mm')}–${e.endMoment.format('HH:mm')}`;
+  const last = e.endMoment.clone().subtract(1, 'day');
+  return last.isSame(e.startMoment, 'day') ? `${e.startMoment.format(day)}, all day` : `${e.startMoment.format(day)} – ${last.format(day)}`;
+}
 
 export interface SearchCommand {
   label: string;

@@ -150,7 +150,8 @@ li + li {
 
 <article class="policy">
   <h1>Privacy Policy</h1>
-  <p class="meta">Effective as of 26 November 2026</p>
+  <!-- The deploy (.github/workflows/deploy.yml) puts the release version here before building -->
+  <p class="meta">Effective as of 29 November 2026 · Yearly <span>v0.0.0-dev</span></p>
 
   <p>This privacy policy explains how Yearly (the "Application"), a web app at
     <a href="https://yearly.adrianobp.dev">yearly.adrianobp.dev</a> that shows your Google Calendar one year per page,
@@ -234,8 +235,7 @@ li + li {
       requirements.</p>
     <p>Google user data is not used for advertising, not sold to data brokers or anyone else, not used to determine
       credit-worthiness or for lending, and not used to develop, improve or train generalized or non-personalized AI or
-      machine learning models. The optional "Ask your calendar" feature sends your question and event details to Google
-      Gemini only when you ask it to, using your own Gemini API key, solely to answer that question.</p>
+      machine learning models.</p>
   </section>
 
   <section>
@@ -246,15 +246,11 @@ li + li {
       <li>Keys and request counts are stored in your browser and synced through a hidden app folder in your own Google
         Drive, so they work on all your devices. They are not sent to the Service Provider.</li>
       <li>Requests go directly from your device to the service the key belongs to, and may include event details such as
-        a location, a date or a flight number. Ask your calendar sends your question with the titles, dates, places and
-        calendars of the year's events to Google Gemini.</li>
+        a location, a date or a flight number.</li>
       <li>A few services can't be reached from a browser (football-data.org, sometimes Ticketmaster). Those requests,
         including your key for that service, pass through the Service Provider's server, which forwards them without
         storing or logging them.</li>
       <li>Each service handles that data under its own privacy policy:
-        <a href="https://policies.google.com/privacy"
-           target="_blank"
-           rel="noopener noreferrer">Google Gemini</a>,
         <a href="https://www.tomtom.com/privacy/"
            target="_blank"
            rel="noopener noreferrer">TomTom</a>,
@@ -275,7 +271,6 @@ li + li {
         and a device that hasn't opened the Application for 60 days is deleted automatically. Notifications are
         delivered through the browser maker's push service (Google, Mozilla, Microsoft or Apple), encrypted so that
         only your device can read them.</li>
-      <li>On Gemini's free tier, Google may use the requests you send to improve its products.</li>
       <li>Anyone with access to your browser, or any script running in the Application, could read stored keys. Remove a
         key from Settings at any time.</li>
     </ul>

@@ -39,11 +39,11 @@ describe('featureStatus', () => {
   });
 
   it('locks features whose keys are missing, even when switched off', () => {
-    const ask = feature([['gemini']]);
+    const ask = feature([['tomtom']]);
     expect(featureStatus(ask, false, has())).toBe('needs-key');
     expect(canToggle('needs-key')).toBeFalse();
     expect(canToggle('soon')).toBeFalse();
-    expect(featureStatus(ask, false, has('gemini'))).toBe('off');
+    expect(featureStatus(ask, false, has('tomtom'))).toBe('off');
     expect(canToggle('off')).toBeTrue();
     expect(canToggle('basic')).toBeTrue();
   });
@@ -132,11 +132,11 @@ describe('IntegrationsService', () => {
   });
 
   it('treats a per-minute 429 as a wait, not a used-up day', async () => {
-    const request = service.request('gemini', '/ask');
+    const request = service.request('tomtom', '/ask');
     const body = { error: { details: [{ violations: [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier' }] }, { retryDelay: '37s' }] } };
     http.expectOne('/ask').flush(body, { status: 429, statusText: 'Too Many Requests' });
     await expectAsync(request).toBeRejectedWith('Too many requests this minute. Try again in 37 seconds.');
-    expect(service.usage('gemini').limitReached).toBeFalse();
+    expect(service.usage('tomtom').limitReached).toBeFalse();
   });
 
   it('lets a test through after the limit and clears it on success', async () => {
@@ -156,11 +156,11 @@ describe('IntegrationsService', () => {
     const test = service.test('ticketmaster');
     http.expectOne((r) => r.url.includes('apikey=bad')).flush({}, { status: 401, statusText: 'Unauthorized' });
     await expectAsync(test).toBeRejectedWith('The key was rejected.');
-    await expectAsync(service.test('gemini')).toBeRejectedWith('Add a key first.');
+    await expectAsync(service.test('aviationstack')).toBeRejectedWith('Add a key first.');
 
-    const gemini = service.request('gemini', '/models');
+    const rejected = service.request('tomtom', '/models');
     http.expectOne('/models').flush({ error: { message: 'API key not valid.' } }, { status: 400, statusText: 'Bad Request' });
-    await expectAsync(gemini).toBeRejectedWith('API key not valid. (400)');
+    await expectAsync(rejected).toBeRejectedWith('API key not valid. (400)');
   });
 
   it('sends server-only services through the pass-through, and only when it is set up', async () => {
@@ -187,7 +187,7 @@ describe('IntegrationsService', () => {
     http.expectOne('https://proxy.example/app.ticketmaster.com/discovery/v2/events.json?apikey=k').flush({ ok: true });
     expect(await tm).toEqual({ ok: true });
 
-    const post = service.request('gemini', '/generate', { body: { q: 1 } });
+    const post = service.request('tomtom', '/generate', { body: { q: 1 } });
     const req = http.expectOne('/generate');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ q: 1 });

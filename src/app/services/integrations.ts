@@ -1,4 +1,4 @@
-export type ProviderId = 'gemini' | 'tomtom' | 'ticketmaster' | 'aviationstack' | 'footballdata';
+export type ProviderId = 'tomtom' | 'ticketmaster' | 'aviationstack' | 'footballdata';
 export type UsagePeriod = 'day' | 'month';
 
 export interface Provider {
@@ -20,15 +20,6 @@ export interface Provider {
 }
 
 export const PROVIDERS: Provider[] = [
-  {
-    id: 'gemini',
-    name: 'Gemini',
-    keyUrl: 'https://aistudio.google.com/apikey',
-    steps: 'Sign in with Google, then choose "Create API key". The free tier needs no card.',
-    period: 'day',
-    limitNote: 'Free limits are shown in Google AI Studio. Free-tier requests may be used by Google to improve its models.',
-    test: (key) => ({ url: `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}` }),
-  },
   {
     id: 'tomtom',
     name: 'TomTom',
@@ -123,13 +114,6 @@ export const FEATURES: Feature[] = [
     basic: 'Travel time from home needs a free TomTom key and your home address.',
     available: true,
   },
-  {
-    id: 'ask-calendar',
-    name: 'Ask your calendar',
-    description: 'Ask questions like "when is my next free weekend?".',
-    keys: [['gemini']],
-    available: true,
-  },
 ];
 
 export type FeatureStatus = 'soon' | 'off' | 'ready' | 'basic' | 'needs-key';
@@ -153,7 +137,7 @@ export function canToggle(status: FeatureStatus) {
   return status !== 'soon' && status !== 'needs-key';
 }
 
-// shortcut: periods are counted in UTC, but providers reset on their own clock (Gemini: Pacific midnight); use provider-reported usage when available
+// shortcut: periods are counted in UTC, but providers reset on their own clock; use provider-reported usage when available
 export function periodKey(period: UsagePeriod, date: Date): string {
   const iso = date.toISOString();
   return period === 'day' ? iso.slice(0, 10) : iso.slice(0, 7);

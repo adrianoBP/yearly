@@ -1,5 +1,4 @@
 import { Injectable } from '@angular/core';
-import { ASK_THREAD_KEY } from '../../features/ask';
 import { PINS_KEY } from '../../features/countdowns';
 import { HTTPRequestType, HttpService } from '../api/http.service';
 import { UtilService } from '../util.service';
@@ -48,6 +47,8 @@ export class GoogleAuthService {
     private httpService: HttpService,
     private utilService: UtilService
   ) {
+    // Calendar details left by the removed "Ask your calendar" chat
+    localStorage.removeItem('askThread');
     try {
       this.tokenDetails = JSON.parse(localStorage.getItem(this.ACCESS_TOKEN_KEY) as string);
     } catch (e) {
@@ -187,8 +188,6 @@ export class GoogleAuthService {
     localStorage.removeItem(this.ACCESS_TOKEN_KEY);
     // A deliberate log out shows the account picker next time, to allow switching accounts
     localStorage.removeItem(GoogleAuthService.LOGIN_HINT_KEY);
-    // The chat holds calendar details, so it doesn't outlive the account
-    localStorage.removeItem(ASK_THREAD_KEY);
     localStorage.removeItem(PINS_KEY);
     // The offline copy of the calendar (ngsw-config.json dataGroup "google") doesn't outlive the account either.
     // Entries are emptied rather than the caches deleted: the running worker keeps its open handles to them.

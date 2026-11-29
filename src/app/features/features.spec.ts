@@ -12,7 +12,6 @@ import { footballCandidates, leaveBy, ticketmasterNearby } from './crowd';
 import { dateQuery, searchEvents } from './search';
 import { activePins, countdown } from './countdowns';
 import { buildAlerts, reminderAlerts } from './alerts';
-import { FALLBACK_MODEL, answerLocally, answerText, buildRequest, describeEvents, keywords, nearestEvents, pickEvents, pickModel } from './ask';
 
 const ref = new Date(2026, 10, 25, 10); // Wed 25 Nov 2026
 
@@ -162,14 +161,14 @@ describe('yearStats', () => {
 
 describe('mergeSync', () => {
   it('keeps the newest key and each device its own usage', () => {
-    const local = { keys: { tomtom: { value: 'new', at: 2 }, gemini: { value: '', at: 5 } }, usage: { phone: { tomtom: { period: '2026-11-25', count: 3 } } } };
+    const local = { keys: { tomtom: { value: 'new', at: 2 }, aviationstack: { value: '', at: 5 } }, usage: { phone: { tomtom: { period: '2026-11-25', count: 3 } } } };
     const remote = {
-      keys: { tomtom: { value: 'old', at: 1 }, gemini: { value: 'g', at: 9 }, ticketmaster: { value: 't', at: 1 } },
+      keys: { tomtom: { value: 'old', at: 1 }, aviationstack: { value: 'g', at: 9 }, ticketmaster: { value: 't', at: 1 } },
       usage: { phone: { tomtom: { period: '2026-11-25', count: 1 } }, laptop: { tomtom: { period: '2026-11-25', count: 7 } } },
     };
     const merged = mergeSync(local, remote, 'phone');
     expect(merged.keys.tomtom!.value).toBe('new');
-    expect(merged.keys.gemini!.value).toBe('g');
+    expect(merged.keys.aviationstack!.value).toBe('g');
     expect(merged.keys.ticketmaster!.value).toBe('t');
     expect(merged.usage['phone'].tomtom!.count).toBe(3);
     expect(merged.usage['laptop'].tomtom!.count).toBe(7);
@@ -282,80 +281,6 @@ describe('crowds', () => {
   it('adds time for crowds when saying when to leave', () => {
     expect(leaveBy(eventStart, 25, false).toISOString()).toBe('2026-11-28T18:55:00.000Z');
     expect(leaveBy(eventStart, 25, true).toISOString()).toBe('2026-11-28T18:35:00.000Z');
-  });
-});
-
-describe('ask your calendar', () => {
-  it('picks the newest stable flash-lite model', () => {
-    const models = [
-      { name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-4.0-flash-lite-preview', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
-    ];
-    expect(pickModel(models)).toBe('models/gemini-3.5-flash-lite');
-    expect(pickModel([models[2]])).toBe('models/gemini-3.8-flash');
-    expect(pickModel([])).toBe(FALLBACK_MODEL);
-  });
-
-  it('keeps the events nearest to today when there are too many', () => {
-    const today = moment('2026-11-25');
-    const events = [
-      event('Long ago', '2001-01-01T10:00', '2001-01-01T11:00'),
-      event('Last week', '2026-11-18T10:00', '2026-11-18T11:00'),
-      event('Far ahead', '2028-06-01T10:00', '2028-06-01T11:00'),
-      event('Next week', '2026-12-02T10:00', '2026-12-02T11:00'),
-    ];
-    expect(nearestEvents(events, 2, today).map((e) => e.title).sort()).toEqual(['Last week', 'Next week']);
-    expect(nearestEvents(events, 10, today).length).toBe(4);
-  });
-
-  it('sends only the events a question is about', () => {
-    const today = moment('2026-11-25T12:00'); // a Wednesday
-    const events = [
-      event('Dentist', '2021-03-06T09:00', '2021-03-06T09:30'),
-      event('Rome', '2026-12-20', '2026-12-29', { location: 'Rome' }),
-      event('Football', '2026-12-01T19:00', '2026-12-01T21:00'),
-      event('Lunch', '2026-11-25T13:00', '2026-11-25T14:00'),
-    ];
-    const titles = (question: string) => pickEvents(question, events, today).map((e) => e.title).sort();
-    expect(keywords("When did I last go to the dentist's?")).toEqual(['dentist']);
-    expect(titles('How often have I been to the dentist?')).toEqual(['Dentist']);
-    expect(titles('Anything next week?')).toEqual(['Football']);
-    expect(titles('What did I do in March 2021?')).toEqual(['Dentist']);
-    expect(titles('Who am I going to Rome with in December?')).toEqual(['Football', 'Rome']);
-    expect(titles('Am I a busy person?').length).toBe(4);
-  });
-
-  it('answers simple questions without Gemini', () => {
-    const today = moment('2026-11-25T12:00');
-    const events = [
-      event('Dentist', '2026-03-06T09:00', '2026-03-06T09:30'),
-      event('Party', '2026-11-28T20:00', '2026-11-28T23:00'),
-      event('Football', '2026-12-01T19:00', '2026-12-01T21:00'),
-      event('Mum', '2026-12-05', '2026-12-06', { eventType: 'birthday' }),
-    ];
-    expect(answerLocally('When is my next free weekend?', events, today)).toBe('Sat 5 Dec – Sun 6 Dec has nothing on.');
-    expect(answerLocally('When did I last go to the dentist?', events, today)).toBe('Dentist: Fri 6 Mar 2026, 09:00–09:30.');
-    expect(answerLocally("What's on next week?", events, today)).toBe('Tue 1 Dec, 19:00–21:00: Football\nSat 5 Dec, all day: Mum');
-    expect(answerLocally("What's on tomorrow?", events, today)).toBe('Nothing on tomorrow.');
-    expect(answerLocally('When is my next haircut?', events, today)).toBeNull();
-    expect(answerLocally('Who is coming to the party?', events, today)).toBeNull();
-  });
-
-  it('describes events one per line and reads the answer', () => {
-    const events = [event('Rome', '2026-12-20', '2026-12-29', { location: 'Rome' }), event('Dentist', '2026-03-06T09:00', '2026-03-06T09:30')];
-    const lines = describeEvents(events, [{ id: 'me', name: 'Events', colour: '' }]).split('\n');
-    expect(lines[0]).toBe('2026-03-06 Fri 09:00–09:30 | Dentist |  | Events');
-    expect(lines[1]).toBe('2026-12-20 Sun to 2026-12-28 Mon (all day) | Rome | Rome | Events');
-    const request = buildRequest('When am I in Rome?', events, [], moment('2026-11-25'));
-    expect(request.systemInstruction.parts[0].text).toContain('Today is Wednesday 25 November 2026');
-    expect(request.contents[0].parts[0].text).toBe('When am I in Rome?');
-    const followUp = buildRequest('And after?', events, [], moment('2026-11-25'), [{ question: 'When am I in Rome?', answer: 'From Sun 20 Dec.' }]);
-    expect(followUp.contents.map((c) => `${c.role}: ${c.parts[0].text}`)).toEqual(['user: When am I in Rome?', 'model: From Sun 20 Dec.', 'user: And after?']);
-    expect(answerText({ candidates: [{ content: { parts: [{ text: 'From ' }, { text: 'Sun 20 Dec.' }] } }] })).toBe('From Sun 20 Dec.');
-    expect(() => answerText({ promptFeedback: { blockReason: 'SAFETY' } })).toThrow('Gemini declined to answer that question.');
   });
 });
 

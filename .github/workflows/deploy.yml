@@ -43,7 +43,12 @@ jobs:
           # A secret, so the address stays out of the repository and the public logs
           SERVER_URL: ${{ secrets.SERVER_URL }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'"
+        # The privacy policy is plain HTML, so its version is filled in before the build (after, it would break the
+        # service worker's hash of the file)
+        run: |
+          sed -i "s|<span>v0\.0\.0-dev</span>|<span>v$VERSION</span>|" public/privacy-policy.html
+          grep -q "<span>v$VERSION</span>" public/privacy-policy.html
+          npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'"
 
       - name: Deploy
         uses: FirebaseExtended/action-hosting-deploy@v0

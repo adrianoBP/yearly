@@ -106,14 +106,6 @@
          class="menu"
          popover
          role="menu">
-      @if (features.isOn('ask-calendar')) {
-        <button role="menuitem"
-                (click)="moreMenu.hidePopover(); openAskCalendar()">
-          <svg class="i-chat"
-               [appIcon]="askIcon" />
-          Ask your calendar
-        </button>
-      }
       @if (features.isOn('leave-planner')) {
         <button role="menuitem"
                 (click)="moreMenu.hidePopover(); openLeavePlanner()">

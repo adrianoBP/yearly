@@ -71,9 +71,6 @@ Opening an event shows extra details underneath when they apply:
 
 ### Tools in the ••• More menu
 
-- **Ask your calendar:** questions like "when is my next free weekend?". Simple questions are answered on the device;
-  the rest go to Google Gemini with only the events the question is about. Needs a free Gemini key. The chat is kept
-  on this device until you clear it or log out.
 - **Leave planner:** bank holidays for your country and region, and the best days to take off around them.
 - **Year in review:** charts of your year: busiest days and months, calendars, places, trips and more.
 
@@ -119,7 +116,6 @@ All the services have free plans that need no card:
 
 | Service | Used for | Get a key |
 |---|---|---|
-| Gemini | Ask your calendar | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | TomTom | Travel buffers, leave-by times | [developer.tomtom.com](https://developer.tomtom.com) |
 | Ticketmaster | Crowd alerts (concerts, shows) | [developer.ticketmaster.com](https://developer.ticketmaster.com) |
 | football-data.org | Crowd alerts (matches); needs the Yearly server | [football-data.org](https://www.football-data.org/client/register) |
@@ -137,7 +133,6 @@ Weather (Open-Meteo), places (OpenStreetMap) and bank holidays (Nager.Date) need
   being stored or logged.
 - With notifications on, the Yearly server keeps each upcoming alert (event title, time, short message) until it's
   sent, then deletes it. Logging out or turning notifications off deletes the device.
-- Ask your calendar sends your question and the matching events to Google Gemini.
 
 The full privacy policy is in the app at `/privacy-policy`.
 
