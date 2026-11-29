@@ -1,5 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import { withViewTransition } from '../view-transition';
+import { pushBackStep } from '../back-steps';
 import { EventsListParameters } from './events-list/events-list.component';
 import { EditEventParameters } from './event-edit/event-edit.component';
 import { LeavePlannerParameters } from './leave-planner/leave-planner.component';
@@ -25,6 +26,8 @@ interface Window {
   side: 'left' | 'right';
   onCloseEvent?: ((closingParameters: any) => void) | null;
   onBackEvent?: (() => void) | null;
+  /** Forgets this window's back step (back-steps.ts) */
+  endBackStep: () => void;
 }
 
 @Injectable()
@@ -54,6 +57,8 @@ export class WindowsService {
       side,
       onCloseEvent: onCloseEvent,
       onBackEvent: onBackEvent,
+      // The back gesture closes the top window rather than the app
+      endBackStep: pushBackStep(() => this.back()),
     };
 
     this.windowQueue.push(window);
@@ -92,6 +97,7 @@ export class WindowsService {
   // Pops the top window synchronously; the public methods animate it out
   private pop(isClose: boolean, closingParameters?: any): void {
     const closedWindow = this.windowQueue.pop();
+    closedWindow?.endBackStep();
     if (isClose) closedWindow?.onCloseEvent?.(closingParameters);
     else closedWindow?.onBackEvent?.();
   }

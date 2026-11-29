@@ -18,6 +18,7 @@ import { AuthService } from '../../services/api/auth.service';
 import { UserService } from '../../services/api/user.service';
 import { bucketEventsByDay, dayKey } from './events-by-day';
 import { withViewTransition } from '../../view-transition';
+import { pushBackStep } from '../../back-steps';
 import { DatePickerComponent } from '../../shared/date-picker/date-picker.component';
 import { SyncService } from '../../services/sync.service';
 import { FeaturesService } from '../../services/features.service';
@@ -457,8 +458,17 @@ export class HomeComponent {
   }
 
   toggleAddEvent() {
-    this.calendarService.isAddingEvent = !this.calendarService.isAddingEvent;
-    if (!this.calendarService.isAddingEvent) this.cancelNewEvent();
+    this.setAddingEvent(!this.calendarService.isAddingEvent);
+  }
+
+  private endAddBackStep: (() => void) | null = null;
+
+  private setAddingEvent(on: boolean) {
+    this.calendarService.isAddingEvent = on;
+    this.endAddBackStep?.();
+    // The back gesture leaves add mode rather than the app
+    this.endAddBackStep = on ? pushBackStep(() => ((this.endAddBackStep = null), this.setAddingEvent(false))) : null;
+    if (!on) this.cancelNewEvent();
   }
 
   private cancelNewEvent() {
@@ -564,8 +574,7 @@ export class HomeComponent {
 
   /** Skips picking days: opens a new event with the plain-text box focused */
   typeNewEvent() {
-    this.cancelNewEvent();
-    this.calendarService.isAddingEvent = false;
+    this.setAddingEvent(false);
     const start = moment().add(1, 'hour').startOf('hour');
     this.openNewEvent(this.tempEvent(start.toDate(), start.clone().add(1, 'hour').toDate()), 'right', true);
   }
@@ -578,7 +587,10 @@ export class HomeComponent {
       side,
       (createdEvent: Event) => {
         cleanUp();
-        if (createdEvent) this.addEventsToCalendar([createdEvent]);
+        if (!createdEvent) return;
+        this.addEventsToCalendar([createdEvent]);
+        // One event per trip into add mode
+        this.setAddingEvent(false);
       },
       cleanUp
     );
