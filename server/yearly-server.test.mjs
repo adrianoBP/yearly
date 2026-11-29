@@ -180,10 +180,12 @@ const VERIFIER = 'v'.repeat(43);
 
 test('refresh tokens are sealed with the session secret', () => {
   const session = crypto.randomBytes(32).toString('base64url');
-  const sealed = sealToken('r1', session);
-  assert.equal(openToken(sealed, session), 'r1');
+  // Long enough that the random ciphertext can't contain it by chance (a 2-letter token did, about 1 run in 100)
+  const token = 'refresh-token-in-the-clear';
+  const sealed = sealToken(token, session);
+  assert.equal(openToken(sealed, session), token);
   assert.equal(openToken(sealed, crypto.randomBytes(32).toString('base64url')), null);
-  assert.ok(!sealed.includes('r1'));
+  assert.ok(!sealed.includes(token));
 });
 
 test('signs in once, then hands out fresh access tokens until logged out', async () => {
