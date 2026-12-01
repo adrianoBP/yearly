@@ -665,32 +665,18 @@ export class HomeComponent {
 
   // ---- Dragging on the grid (mouse and pen) ----
 
-  /** In progress: from an event moves it, from an empty day creates one */
-  private drag: { from: string; to: string; event?: Event; before: Event[] } | null = null;
+  /** In progress: dragging across days in add-event mode creates one; events move only from the edit view */
+  private drag: { from: string; to: string; before: Event[] } | null = null;
   dragging = false;
-  notice: { text: string; undo?: () => void } | null = null;
-  private noticeTimer = 0;
 
   // shortcut: touch drags keep scrolling the page, so phones still tap to pick days; add a long-press drag if wanted
   onGridPointerDown(down: PointerEvent) {
     if (down.button !== 0 || down.pointerType === 'touch' || !this.features.isOn('drag-events')) return;
+    if (!this.calendarService.isAddingEvent || this.newEventStart) return; // newEventStart: halfway through picking days by clicking
     if (this.windowsService.anyWindowOpen()) return;
     const from = this.dateAt(down.target);
     if (!from) return;
-
-    let event: Event | undefined;
-    if (this.calendarService.isAddingEvent) {
-      if (this.newEventStart) return; // halfway through picking days by clicking
-    } else {
-      const dayEvents = this.eventsByDay.get(dayKey(moment(from).toDate())) ?? [];
-      const movable = dayEvents.filter((e) => canEditEvent(e, this.userService.emailAddress));
-      const lineId = (down.target as HTMLElement).closest<HTMLElement>('.line')?.dataset['event'];
-      const picked = movable.find((e) => e.id === lineId) ?? (dayEvents.length === 1 ? movable[0] : undefined);
-      // Several events and no line grabbed: a click lists them
-      if (!picked && dayEvents.length) return;
-      event = picked && this.events.find((e) => e.id === picked.id);
-    }
-    this.drag = { from, to: from, event, before: this.events };
+    this.drag = { from, to: from, before: this.events };
 
     const move = (e: PointerEvent) => {
       const to = this.dateAt(e.target);
@@ -720,11 +706,6 @@ export class HomeComponent {
     return (target as Element | null)?.closest?.<HTMLElement>('[data-date]')?.dataset['date'] ?? null;
   }
 
-  private shifted(event: Event, from: string, to: string): Event {
-    const days = moment(to).diff(moment(from), 'days');
-    return { ...event, startMoment: event.startMoment.clone().add(days, 'days'), endMoment: event.endMoment.clone().add(days, 'days') };
-  }
-
   /** The days between both ends, as an all-day placeholder */
   private dragRange(): EventDisplayDetails {
     const [start, end] = [this.drag!.from, this.drag!.to].sort();
@@ -737,9 +718,7 @@ export class HomeComponent {
     this.dragging = true;
     this.preview = null;
     this.growEventLines([]);
-    const moving = drag.event;
-    if (moving) this.setEvents(drag.before.map((e) => (e.id === moving.id ? this.shifted(moving, drag.from, to) : e)));
-    else this.setEvents([...drag.before.filter((e) => e.id !== TEMP_EVENT_ID), this.dragRange()]);
+    this.setEvents([...drag.before.filter((e) => e.id !== TEMP_EVENT_ID), this.dragRange()]);
   }
 
   /** Back to how it was; a release on the starting day stays a normal click */
@@ -749,53 +728,14 @@ export class HomeComponent {
     this.dragging = false;
   }
 
-  private async endDrag(up: PointerEvent) {
+  private endDrag(up: PointerEvent) {
     const drag = this.drag;
     if (!drag || drag.to === drag.from) return this.resetDrag();
     this.drag = null;
     this.dragging = false;
     this.countdowns.refresh(this.events);
-
-    if (!drag.event) {
-      const side = up.clientX < innerWidth / 2 ? 'right' : 'left';
-      this.openNewEvent(this.events.find((e) => e.id === TEMP_EVENT_ID) as EventDisplayDetails, side);
-      return;
-    }
-
-    const original = drag.event;
-    const moved = this.shifted(original, drag.from, drag.to);
-    const title = original.title || '(No title)';
-    const put = (event: Event) => {
-      this.setEvents(this.events.map((e) => (e.id === event.id ? event : e)));
-      this.countdowns.refresh(this.events);
-    };
-    try {
-      await this.calendarService.updateEvent(moved);
-      this.notify(`Moved "${title}" to ${moved.startMoment.format('ddd D MMM')}`, async () => {
-        put(original);
-        try {
-          await this.calendarService.updateEvent(original);
-        } catch {
-          put(moved);
-          this.notify(`Couldn't undo moving "${title}".`);
-        }
-      });
-    } catch {
-      put(original);
-      this.notify(`Couldn't move "${title}". Try again.`);
-    }
-  }
-
-  private notify(text: string, undo?: () => void) {
-    clearTimeout(this.noticeTimer);
-    this.notice = { text, undo };
-    this.noticeTimer = window.setTimeout(() => (this.notice = null), 6000);
-  }
-
-  undoNotice() {
-    const undo = this.notice?.undo;
-    this.notice = null;
-    undo?.();
+    const side = up.clientX < innerWidth / 2 ? 'right' : 'left';
+    this.openNewEvent(this.events.find((e) => e.id === TEMP_EVENT_ID) as EventDisplayDetails, side);
   }
 
   openLeavePlanner() {

@@ -482,41 +482,6 @@
   cursor: grabbing;
 }
 
-/* "Moved … · Undo" after a drag */
-.notice {
-  position: fixed;
-  z-index: 9;
-  left: 50%;
-  bottom: 1.25rem;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  max-width: calc(100vw - 2rem);
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
-  font-size: 0.875rem;
-  color: #fff;
-  background: #1f2937;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-lg);
-  transform: translateX(-50%);
-  animation: notice-in 0.3s var(--spring);
-}
-
-.notice .btn {
-  color: #93c5fd;
-}
-
-.notice .btn:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.1);
-}
-
-@keyframes notice-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 1rem);
-  }
-}
-
 .menu hr {
   margin: 0.3rem 0.25rem;
   border: none;

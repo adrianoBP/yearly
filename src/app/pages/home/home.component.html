@@ -185,17 +185,6 @@
   </div>
 }
 
-@if (notice) {
-  <div class="notice"
-       role="status">
-    <span>{{ notice.text }}</span>
-    @if (notice.undo) {
-      <button class="btn btn-ghost"
-              (click)="undoNotice()">Undo</button>
-    }
-  </div>
-}
-
 <app-search (pickDate)="jumpTo($event)" />
 
 @if (windowsService.anyWindowOpen()) {
