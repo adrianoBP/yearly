@@ -210,6 +210,7 @@ export class HomeComponent {
     this.ngZone.runOutsideAngular(
       () =>
         (this.badgeTimer = window.setInterval(() => {
+          this.checkNewDay();
           this.updateBadge();
           if (this.countdowns.active().length) this.cdr.detectChanges();
         }, 60_000))
@@ -247,9 +248,25 @@ export class HomeComponent {
     this.windowsService.backAllWindows();
   }
 
+  /** The day the grid was built for */
+  private builtFor = '';
+
+  /** Left open past midnight (or woken from sleep days later): move the today marker and refresh the events */
+  @HostListener('document:visibilitychange')
+  checkNewDay() {
+    if (document.visibilityState !== 'visible' || moment().format('YYYY-MM-DD') === this.builtFor) return;
+    this.ngZone.run(() => {
+      this.currentYear = new Date().getFullYear();
+      this.buildMonths();
+      this.loadEventsIntoCalendars();
+    });
+    requestAnimationFrame(() => this.checkToday());
+  }
+
   buildMonths() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    this.builtFor = moment(today).format('YYYY-MM-DD');
     const monthName = new Intl.DateTimeFormat(undefined, { month: 'long' });
     const dayLabel = new Intl.DateTimeFormat(undefined, {
       weekday: 'long',

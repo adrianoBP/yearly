@@ -152,6 +152,8 @@ export class GoogleAuthService {
     const response = await fetch(`${this.utilService.serverUrl}/auth/refresh`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.session}` },
+      // Woken from sleep, a dead connection can hang for good, and every request waits on this one renewal
+      signal: AbortSignal.timeout(15_000),
     });
     if (response.status === 401) {
       // Revoked at Google, unused for months, or signed out on the server
