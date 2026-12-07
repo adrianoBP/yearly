@@ -50,7 +50,8 @@ export class DayComponent implements OnChanges {
       let best: string | undefined;
       let bestIndex = Infinity;
       for (const [keyword] of EVENT_ICONS) {
-        const index = title.indexOf(keyword);
+        // Whole words only (plurals too), so "Blockbuster" isn't a bus
+        const index = title.search(new RegExp(`(?<![\\p{L}\\p{N}])${keyword}(?:s|es)?(?![\\p{L}\\p{N}])`, 'u'));
         if (index > -1 && index < bestIndex) [best, bestIndex] = [keyword, index];
       }
       if (best) matched.add(best);
