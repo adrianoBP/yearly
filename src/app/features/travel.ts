@@ -91,3 +91,84 @@ const MINUTE = 60 * 1000;
 export function routeTtlMs(msUntilDeparture: number): number {
   return Math.min(12 * 60 * MINUTE, Math.max(5 * MINUTE, msUntilDeparture / 4));
 }
+
+/** How the map's lines go from pin to pin: straight, or along a route for that way of travelling */
+export type TravelMode = 'line' | 'foot' | 'transit' | 'car';
+export type LonLat = [number, number];
+
+/** A way between two places and how long it takes */
+export interface Route {
+  path: LonLat[];
+  minutes: number;
+  /** What a transit trip rides, e.g. "Bus 29 → Tram"; "Walk" when there's no ride */
+  via?: string;
+}
+
+/** "25 min", "1 h", "1 h 20 min" */
+export function travelTime(minutes: number): string {
+  const [h, m] = [Math.floor(minutes / 60), Math.round(minutes % 60)];
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${Math.max(1, m)} min`;
+}
+
+/** Google Maps directions between two places, by this way of travelling (Google picks one for a straight line) */
+export function directionsUrl(from: string, to: string, mode: TravelMode): string {
+  const travelmode = { line: '', foot: 'walking', transit: 'transit', car: 'driving' }[mode];
+  return (
+    `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from.trim())}&destination=${encodeURIComponent(to.trim())}` +
+    (travelmode ? `&travelmode=${travelmode}` : '')
+  );
+}
+
+/** Encoded polyline (Google's format; Transitous sends precision 7) to [lon, lat] pairs */
+export function decodePolyline(encoded: string, precision = 5): LonLat[] {
+  const factor = 10 ** precision;
+  const points: LonLat[] = [];
+  let [i, lat, lon] = [0, 0, 0];
+  // Plain arithmetic, not bit operators: at precision 7 the values outgrow 32 bits
+  const next = () => {
+    let [value, scale, byte] = [0, 1, 0];
+    do {
+      byte = encoded.charCodeAt(i++) - 63;
+      value += (byte % 32) * scale;
+      scale *= 32;
+    } while (byte >= 32);
+    return value % 2 ? -(value + 1) / 2 : value / 2;
+  };
+  while (i < encoded.length) {
+    lat += next();
+    lon += next();
+    points.push([lon / factor, lat / factor]);
+  }
+  return points;
+}
+
+/** Transitous (MOTIS) plan response, the part used here */
+export interface TransitPlan {
+  itineraries?: {
+    duration: number;
+    legs: { mode: string; routeShortName?: string; legGeometry: { points: string; precision: number } }[];
+  }[];
+  /** Walking only, when that's the sensible way */
+  direct?: TransitPlan['itineraries'];
+}
+
+const RIDES: Record<string, string> = { BUS: 'Bus', COACH: 'Coach', TRAM: 'Tram', SUBWAY: 'Metro', METRO: 'Metro', FERRY: 'Ferry' };
+
+/**
+ * The first transit trip, walks to and from stops included, even when walking all the way would be as quick:
+ * Transit means riding. The plain walk only when there's no ride at all; null when there's neither.
+ */
+export function transitRoute(plan: TransitPlan): Route | null {
+  const trip = plan.itineraries?.[0] ?? plan.direct?.[0];
+  if (!trip) return null;
+  const rides = trip.legs
+    .filter((leg) => leg.mode !== 'WALK')
+    .map((leg) => {
+      // Rail comes in many kinds (RAIL, REGIONAL_RAIL, SUBURBAN…): all trains to a rider
+      const name = RIDES[leg.mode] ?? (/RAIL|SUBURBAN|LONG_DISTANCE/.test(leg.mode) ? 'Train' : leg.mode[0] + leg.mode.slice(1).toLowerCase());
+      return leg.routeShortName ? `${name} ${leg.routeShortName}` : name;
+    });
+  // MOTIS durations are in seconds
+  const path = trip.legs.flatMap((leg) => decodePolyline(leg.legGeometry.points, leg.legGeometry.precision));
+  return { path, minutes: Math.round(trip.duration / 60), via: rides.join(' → ') || 'Walk' };
+}

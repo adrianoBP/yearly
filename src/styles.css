@@ -624,3 +624,57 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
 @keyframes icon-blink {
   40% { opacity: 0; }
 }
+
+/* -- MENUS -- popover lists of actions (the header's More menu, a leg's way of travel); each places its own */
+.menu {
+  inset: auto;
+  margin: 0;
+  padding: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+  transition:
+    opacity 0.16s ease-out,
+    transform 0.16s ease-out,
+    overlay 0.16s allow-discrete,
+    display 0.16s allow-discrete;
+}
+
+.menu:popover-open {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  .menu:popover-open {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+.menu button,
+.menu a {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.88rem;
+  text-align: left;
+  border-radius: 6px;
+  transition: background-color 0.15s, color 0.15s, padding-left 0.15s;
+}
+
+.menu :is(button, a):hover,
+.menu :is(button, a):focus-visible {
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding-left: 0.85rem;
+  outline: none;
+}
+

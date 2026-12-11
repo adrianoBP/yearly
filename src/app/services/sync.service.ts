@@ -1,17 +1,26 @@
 import { Injectable, Injector } from '@angular/core';
-import { debounceTime } from 'rxjs';
+import { Subject, debounceTime, merge } from 'rxjs';
 import { GoogleAuthService } from './google/auth.service';
 import { IntegrationsService } from './integrations.service';
-import { SyncFile, mergeSync } from './sync';
+import { DayRoutes, RouteChoices, SyncFile, mergeSync } from './sync';
 import { UtilService } from './util.service';
 
 const FILE_NAME = 'yearly-sync.json';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const ROUTES = 'routeChoices';
+
+function loadRoutes(): RouteChoices {
+  try {
+    return JSON.parse(localStorage.getItem(ROUTES) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'error';
 
-/** Keeps API keys and usage in the hidden app folder of the user's own Google Drive */
+/** Keeps API keys, usage and the map's route choices in the hidden app folder of the user's own Google Drive */
 @Injectable()
 export class SyncService {
   constructor(
@@ -27,12 +36,26 @@ export class SyncService {
   private fileId: string | null = null;
   /** Syncs run one after another so two never write the file at once */
   private queue = Promise.resolve();
+  private routesChanged = new Subject<void>();
+
+  /** A day's saved route choices, from this device or a synced one */
+  routesFor(day: string): DayRoutes | undefined {
+    return loadRoutes()[day];
+  }
+
+  /** Saves a day's route choices straight away; they reach Drive with the next sync */
+  saveRoutes(day: string, choice: Omit<DayRoutes, 'at'>) {
+    localStorage.setItem(ROUTES, JSON.stringify({ ...loadRoutes(), [day]: { ...choice, at: Date.now() } }));
+    this.routesChanged.next();
+  }
 
   /** Pulls once and then pushes after every change; safe to call more than once */
   start() {
     if (this.started || this.utilService.mockData) return;
     this.started = true;
-    this.integrations.changed.pipe(debounceTime(3000)).subscribe(() => this.sync());
+    merge(this.integrations.changed, this.routesChanged)
+      .pipe(debounceTime(3000))
+      .subscribe(() => this.sync());
     this.sync();
   }
 
@@ -47,8 +70,9 @@ export class SyncService {
     try {
       this.fileId ??= await this.findFile(auth);
       const remote = this.fileId ? await auth.makeRequest<SyncFile>(`${DRIVE}/${this.fileId}?alt=media`, 'get', null, false) : null;
-      const merged = mergeSync(this.integrations.syncData(), remote, this.integrations.deviceId);
+      const merged = mergeSync({ ...this.integrations.syncData(), routes: loadRoutes() }, remote, this.integrations.deviceId);
       this.integrations.applySync(merged);
+      localStorage.setItem(ROUTES, JSON.stringify(merged.routes));
 
       if (this.fileId == null) {
         const created = await auth.makeRequest<{ id: string }>(DRIVE, 'post', { name: FILE_NAME, parents: ['appDataFolder'] }, false);

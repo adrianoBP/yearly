@@ -174,3 +174,185 @@
 .number.none {
   background: var(--surface-2);
 }
+
+/* Straight lines or routes, for a single day */
+.modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+}
+
+.modes .btn {
+  justify-content: center;
+  padding: 0 0.4rem;
+}
+
+.modes .btn.on {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+/* The way between two stops, on the rail that joins their numbers */
+.stops li.leg {
+  padding-left: 1.3rem;
+  border-left: 2px dashed var(--border);
+  margin-left: 1.25rem;
+}
+
+.stops li > .leg-btn {
+  flex: none;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background-color 0.15s,
+    transform 0.2s var(--spring);
+}
+
+.stops li > .leg-btn:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.stops li > .leg-btn:active {
+  transform: scale(0.94);
+  transition-duration: 0.08s;
+}
+
+.leg-btn .chevron {
+  transition: transform 0.2s var(--spring);
+}
+
+/* Open: the chevron flips */
+.stops li > .leg-btn[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+/* How long the leg takes, and its directions lined up with the stops' map links */
+.leg-time {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.leg .directions {
+  margin-left: auto;
+}
+
+.menu {
+  min-width: 9rem;
+}
+
+.menu [aria-checked='true'] {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.menu .check {
+  margin-left: auto;
+}
+
+/* Map style, in the map's corner */
+.style-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background-color 0.15s,
+    transform 0.2s var(--spring);
+}
+
+.style-btn:hover {
+  background: var(--surface-2);
+}
+
+.style-btn:active {
+  transform: scale(0.94);
+  transition-duration: 0.08s;
+}
+
+/* Icons here hold still: the window has enough moving already. Only the loading ones move, to say something is happening */
+:host ::ng-deep svg.lucide:not(.tracing, .drop),
+:host ::ng-deep svg.lucide:not(.tracing, .drop) > * {
+  animation: none !important;
+}
+
+/* Over the map while routes are looked up, so lines don't change unannounced */
+.map-status {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  transform: translateX(-50%);
+  animation: status-in 0.35s var(--spring);
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.5rem);
+  }
+}
+
+/* The route icon draws itself over and over: a way being traced. Its strokes are added at runtime, outside encapsulation */
+:host ::ng-deep svg.tracing {
+  color: var(--primary);
+}
+
+:host ::ng-deep svg.tracing > path {
+  stroke-dasharray: 32;
+  animation: trace 1.4s ease-in-out infinite;
+}
+
+@keyframes trace {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-status,
+  :host ::ng-deep svg.tracing > path {
+    animation: none;
+  }
+}

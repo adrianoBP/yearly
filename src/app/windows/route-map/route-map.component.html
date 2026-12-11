@@ -10,10 +10,21 @@
   </button>
 </header>
 
-<div class="sheet-body route">
+<div class="sheet-body route"
+     (scroll)="legMenu.hidePopover()">
   <div class="map-area">
     <div class="map-wrap">
       <div #map class="map"></div>
+      <button type="button"
+              class="style-btn"
+              popovertarget="style-menu"
+              aria-haspopup="menu"
+              [attr.aria-label]="'Map style: ' + styleLabel()"
+              (click)="openStyleMenu($event, styleMenu)">
+        <svg [appIcon]="layersIcon" />
+        {{ styleLabel() }}
+        <svg class="chevron" [appIcon]="chevronIcon" />
+      </button>
       <div class="map-cover"
            [class.gone]="framed"
            [attr.aria-hidden]="framed">
@@ -25,19 +36,80 @@
           <span role="status">No places to show on the map</span>
         }
       </div>
+      @if (routing && framed) {
+        <div class="map-status"
+             role="status">
+          <svg class="tracing" [appIcon]="routeIcon" />
+          Finding routes…
+        </div>
+      }
     </div>
   </div>
 
-  <div class="side">
+  <div class="side"
+       (scroll)="legMenu.hidePopover()">
     <app-date-picker label="Days"
                      [range]="true"
                      [value]="from"
                      [rangeEnd]="to"
                      (rangeChange)="setRange($event)" />
 
+    @if (from === to) {
+      <div class="modes"
+           role="group"
+           aria-label="Lines between places">
+        @for (m of modes; track m.id) {
+          <button type="button"
+                  class="btn"
+                  [class.on]="isDayMode(m.id)"
+                  [attr.aria-pressed]="isDayMode(m.id)"
+                  (click)="setMode(m.id)">
+            <svg [appIcon]="m.icon" />
+            {{ m.label }}
+          </button>
+        }
+      </div>
+    }
+
     <ol class="stops stagger">
       @for (stop of stops; track stop.event.id) {
-        <li>
+        @if (from === to && hasLeg(stop)) {
+          <li class="leg">
+            <button type="button"
+                    class="leg-btn"
+                    popovertarget="leg-menu"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="menuStop === stop"
+                    [attr.aria-label]="'How to get to ' + stop.event.title + ': ' + modeOf(legMode(stop)).label"
+                    (click)="openLegMenu(stop, $event, legMenu)">
+              <svg [appIcon]="modeOf(legMode(stop)).icon" />
+              {{ modeOf(legMode(stop)).label }}
+              <svg class="chevron" [appIcon]="chevronIcon" />
+            </button>
+            @if (stop.loading) {
+              <svg class="tracing muted" [appIcon]="routeIcon"
+                   aria-label="Finding the way" />
+            } @else if (stop.route) {
+              <span class="leg-time muted"
+                    [title]="stop.route.via ?? ''">
+                {{ travelTime(stop.route.minutes) }}
+                @if (stop.route.via) { · {{ stop.route.via }} }
+              </span>
+            }
+            <a class="icon-btn directions"
+               [href]="legDirections(stop)"
+               target="_blank"
+               rel="noopener noreferrer"
+               title="Directions in Google Maps"
+               [attr.aria-label]="'Directions to ' + stop.event.title + ' in Google Maps'">
+              <svg [appIcon]="directionsIcon" />
+            </a>
+          </li>
+        }
+        <li (mouseenter)="highlight(stop)"
+            (mouseleave)="highlight(null)"
+            (focusin)="highlight(stop)"
+            (focusout)="highlight(null)">
           <button type="button"
                   [disabled]="!stop.at"
                   (click)="focus(stop)">
@@ -71,4 +143,41 @@
       }
     </ol>
   </div>
+</div>
+
+<div #styleMenu
+     id="style-menu"
+     class="menu"
+     popover
+     role="menu">
+  @for (s of styles; track s.id) {
+    <button role="menuitemradio"
+            [attr.aria-checked]="mapStyle === s.id"
+            (click)="styleMenu.hidePopover(); setMapStyle(s.id)">
+      {{ s.label }}
+      @if (mapStyle === s.id) {
+        <svg class="check" [appIcon]="checkIcon" />
+      }
+    </button>
+  }
+</div>
+
+<!-- One menu for every leg: it opens under the leg that was clicked -->
+<div #legMenu
+     id="leg-menu"
+     class="menu leg-menu"
+     popover
+     role="menu"
+     (toggle)="$any($event).newState === 'closed' && (menuStop = undefined)">
+  @for (m of modes; track m.id) {
+    <button role="menuitemradio"
+            [attr.aria-checked]="menuStop && legMode(menuStop) === m.id"
+            (click)="legMenu.hidePopover(); menuStop && setLegMode(menuStop, m.id)">
+      <svg [appIcon]="m.icon" />
+      {{ m.label }}
+      @if (menuStop && legMode(menuStop) === m.id) {
+        <svg class="check" [appIcon]="checkIcon" />
+      }
+    </button>
+  }
 </div>

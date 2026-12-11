@@ -2,8 +2,11 @@ import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild } fr
 import type * as maplibre from 'maplibre-gl';
 import * as lucide from 'lucide';
 import moment from 'moment';
+import { findFlight } from '../../features/flight';
 import { itinerary, mapsUrl } from '../../features/itinerary';
+import { directionsUrl, LonLat, Route, TransitPlan, TravelMode, transitRoute, travelTime } from '../../features/travel';
 import { Event } from '../../interfaces/event.interface';
+import { SyncService } from '../../services/sync.service';
 import { WeatherService } from '../../services/weather.service';
 import { DatePickerComponent, toDateKey } from '../../shared/date-picker/date-picker.component';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -20,14 +23,89 @@ interface Stop {
   /** Its pin's number; events without a place are only in the list */
   n?: number;
   /** [lon, lat]; null while looking it up, undefined when there's no place or it wasn't found */
-  at?: [number, number] | null;
+  at?: LonLat | null;
+  /** How to get here from the pin before, when picked for this leg alone */
+  mode?: TravelMode;
+  /** The road or rail way here from the pin before, and how long it takes; a straight line when unset */
+  route?: Route;
+  /** Its path is being looked up: the old line fades meanwhile */
+  loading?: boolean;
 }
 
-/** OpenFreeMap: free vector tiles, no key; the service worker keeps what's been seen for offline (ngsw-config.json) */
-const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+/** Routes don't change: asked once per visit here, and kept across visits by the service worker (ngsw-config.json) */
+const paths = new Map<string, Promise<Route | null>>();
+
+async function fetchPath(url: string, read: (response: any) => Route | null): Promise<Route | null> {
+  if (!paths.has(url)) {
+    const path = fetch(url, { signal: AbortSignal.timeout(15_000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => (json ? read(json) : null))
+      .catch(() => null);
+    paths.set(url, path);
+    // Failures (offline, timeout) are asked again next time
+    path.then((p) => p || paths.delete(url));
+  }
+  return paths.get(url)!;
+}
+
+/** The map's looks, all free with no key; the service worker keeps the tiles that have been seen, for offline (ngsw-config.json) */
+const STYLES = [
+  { id: 'positron', label: 'Light' },
+  { id: 'liberty', label: 'Detailed' },
+  { id: 'bright', label: 'Bright' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'satellite', label: 'Satellite' },
+  { id: 'terrain', label: 'Terrain' },
+] as const;
+type StyleId = (typeof STYLES)[number]['id'];
+const STYLE_KEY = 'routeMapStyle';
+const OPENFREEMAP = 'https://tiles.openfreemap.org';
+
+/** Esri's World Imagery aerial photos, with their credit on the map */
+const SATELLITE: maplibre.StyleSpecification = {
+  version: 8,
+  // The pins' numbers are drawn in OpenFreeMap's fonts
+  glyphs: `${OPENFREEMAP}/fonts/{fontstack}/{range}.pbf`,
+  sources: {
+    satellite: {
+      type: 'raster',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    },
+  },
+  layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }],
+};
+
+/** OpenFreeMap's vector looks; Terrain is the detailed one with hills shaded on (addHillshade) */
+const styleFor = (id: StyleId) => (id === 'satellite' ? SATELLITE : `${OPENFREEMAP}/styles/${id === 'terrain' ? 'liberty' : id}`);
+
+/** Hills shaded from the open elevation tiles on AWS (Mapzen Terrarium), under the map's labels and roads */
+function addHillshade(map: maplibre.Map) {
+  map.addSource('elevation', {
+    type: 'raster-dem',
+    tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+    encoding: 'terrarium',
+    tileSize: 256,
+    maxzoom: 15,
+    attribution: 'Elevation © Mapzen and others',
+  });
+  // Over the land colours (woods, fields, water), under the first roads and buildings
+  const below = map.getStyle().layers.find((l) => /^(tunnel|road|bridge|building)/.test(l.id))?.id;
+  map.addLayer({ id: 'hills', type: 'hillshade', source: 'elevation', paint: { 'hillshade-exaggeration': 0.5 } }, below);
+}
 const PRIMARY = '#2563eb';
 /** Pins grow with the zoom, so a zoomed-out map isn't buried under them */
-const byZoom = (...stops: number[]): maplibre.ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], ...stops];
+const byZoom = (...stops: (number | maplibre.ExpressionSpecification)[]): maplibre.ExpressionSpecification => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  ...stops,
+];
+const hovered: maplibre.ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
+/** A pin's size at a zoom; the one under the pointer in the list a little bigger */
+const pinSize = (size: number): maplibre.ExpressionSpecification => ['case', hovered, size * 1.35, size];
 
 let library: Promise<typeof maplibre> | undefined;
 
@@ -56,7 +134,27 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   closeIcon = lucide.X;
   mapIcon = lucide.MapPinned;
   pinIcon = lucide.MapPin;
+  routeIcon = lucide.Route;
+  chevronIcon = lucide.ChevronDown;
+  checkIcon = lucide.Check;
+  layersIcon = lucide.Layers;
+  directionsIcon = lucide.Navigation;
+  styles = STYLES;
+  mapStyle: StyleId = STYLES.find((s) => s.id === localStorage.getItem(STYLE_KEY))?.id ?? 'positron';
+  /** The leg whose menu is open */
+  menuStop?: Stop;
+  modes: { id: TravelMode; label: string; icon: lucide.IconNode }[] = [
+    { id: 'line', label: 'Straight', icon: lucide.MoveUpRight },
+    { id: 'foot', label: 'Walk', icon: lucide.Footprints },
+    { id: 'transit', label: 'Transit', icon: lucide.TramFront },
+    { id: 'car', label: 'Car', icon: lucide.Car },
+  ];
+  /** The day's way of travelling, for every leg not picked on its own */
+  mode: TravelMode = 'line';
+  /** Looking up the paths between pins */
+  routing = false;
   mapsUrl = mapsUrl;
+  travelTime = travelTime;
   @ViewChild('map', { static: true }) mapElement!: ElementRef<HTMLElement>;
 
   from: string;
@@ -79,10 +177,15 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   });
   /** Bumped on every change of days, so a slow lookup for old days doesn't draw */
   private run = 0;
+  /** Same, for a change of travel mode */
+  private routeRun = 0;
+  /** The pin lit up from the list */
+  private hoveredPin?: number;
 
   constructor(
     public windowsService: WindowsService,
     private weatherService: WeatherService,
+    private sync: SyncService,
     private ngZone: NgZone
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as RouteMapParameters;
@@ -97,7 +200,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       // No zoom buttons: pinch, scroll or double-click to zoom. OpenStreetMap's licence wants its credit on the map: a small ⓘ that opens it
       const map = (this.map = new lib.Map({
         container: this.mapElement.nativeElement,
-        style: STYLE,
+        style: styleFor(this.mapStyle),
         center: [-0.12, 51.5],
         zoom: 9,
         attributionControl: { compact: true },
@@ -106,41 +209,12 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       }));
       map.touchZoomRotate.disableRotation();
       this.popup = new lib.Popup({ closeButton: false, offset: 14, maxWidth: '16rem' });
+      // Pins and lines go on every look of the map: a new style starts bare
+      map.on('style.load', () => {
+        if (this.mapStyle === 'terrain') addHillshade(map);
+        this.addOverlay(map);
+      });
       this.loaded = map.once('load').then(() => {
-        map.addSource('route', { type: 'geojson', data: this.route() });
-        map.addSource('stops', { type: 'geojson', data: this.pins() });
-        map.addLayer({
-          id: 'route',
-          type: 'line',
-          source: 'route',
-          paint: { 'line-color': PRIMARY, 'line-width': byZoom(3, 1.5, 14, 3.5), 'line-dasharray': [2, 2] },
-        });
-        map.addLayer({
-          id: 'stops',
-          type: 'circle',
-          source: 'stops',
-          paint: {
-            'circle-color': PRIMARY,
-            'circle-radius': byZoom(3, 3.5, 8, 7, 13, 11, 17, 15),
-            'circle-stroke-color': '#fff',
-            'circle-stroke-width': byZoom(3, 1, 13, 2),
-          },
-        });
-        map.addLayer({
-          id: 'stop-numbers',
-          type: 'symbol',
-          source: 'stops',
-          // Numbers only once the pins are big enough to hold them
-          minzoom: 6,
-          layout: {
-            'text-field': ['to-string', ['get', 'n']],
-            'text-font': ['Noto Sans Bold'],
-            'text-size': byZoom(6, 8, 13, 12, 17, 15),
-            'text-allow-overlap': true,
-            'text-ignore-placement': true,
-          },
-          paint: { 'text-color': '#fff' },
-        });
         map.on('click', 'stops', (e) => {
           const stop = this.stops.find((s) => s.n === e.features?.[0]?.properties['n']);
           if (stop) this.showPopup(stop);
@@ -155,6 +229,75 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       this.resizer.observe(this.mapElement.nativeElement);
     });
     this.load();
+  }
+
+  private addOverlay(map: maplibre.Map) {
+    map.addSource('route', { type: 'geojson', data: this.route() });
+    map.addSource('stops', { type: 'geojson', data: this.pins() });
+    // Straight legs dashed (a guess at the way), routed legs solid
+    map.addLayer({
+      id: 'route',
+      type: 'line',
+      source: 'route',
+      filter: ['!', ['get', 'routed']],
+      paint: {
+        'line-color': PRIMARY,
+        'line-width': byZoom(3, 1.5, 14, 3.5),
+        'line-dasharray': [2, 2],
+        'line-opacity': ['case', ['get', 'loading'], 0.3, 1],
+        'line-opacity-transition': { duration: 300 },
+      },
+    });
+    map.addLayer({
+      id: 'route-path',
+      type: 'line',
+      source: 'route',
+      filter: ['get', 'routed'],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': PRIMARY,
+        'line-width': byZoom(3, 2, 14, 5),
+        'line-opacity': ['case', ['get', 'loading'], 0.3, 0.8],
+        'line-opacity-transition': { duration: 300 },
+      },
+    });
+    // A soft ring round the pin whose event is under the pointer in the list
+    map.addLayer({
+      id: 'stops-halo',
+      type: 'circle',
+      source: 'stops',
+      paint: {
+        'circle-color': PRIMARY,
+        'circle-radius': byZoom(3, 9, 8, 15, 13, 22, 17, 28),
+        'circle-opacity': ['case', hovered, 0.25, 0],
+      },
+    });
+    map.addLayer({
+      id: 'stops',
+      type: 'circle',
+      source: 'stops',
+      paint: {
+        'circle-color': PRIMARY,
+        'circle-radius': byZoom(3, pinSize(3.5), 8, pinSize(7), 13, pinSize(11), 17, pinSize(15)),
+        'circle-stroke-color': '#fff',
+        'circle-stroke-width': byZoom(3, 1, 13, 2),
+      },
+    });
+    map.addLayer({
+      id: 'stop-numbers',
+      type: 'symbol',
+      source: 'stops',
+      // Numbers only once the pins are big enough to hold them
+      minzoom: 6,
+      layout: {
+        'text-field': ['to-string', ['get', 'n']],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': byZoom(6, 8, 13, 12, 17, 15),
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': '#fff' },
+    });
   }
 
   ngOnDestroy() {
@@ -185,9 +328,18 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     this.framed = false;
     this.popup?.remove();
     let pin = 0;
+    // The day's route choices as last saved here or on another device; straight lines until something is picked
+    const saved = oneDay ? this.sync.routesFor(this.from) : undefined;
+    this.mode = saved?.mode ?? 'line';
     this.stops = itinerary(this.parameters.events, this.from, this.to).map((event) => {
       const placed = !!event.location?.trim();
-      return { event, when: this.when(event, oneDay), n: placed ? ++pin : undefined, at: placed ? null : undefined };
+      return {
+        event,
+        when: this.when(event, oneDay),
+        n: placed ? ++pin : undefined,
+        at: placed ? null : undefined,
+        mode: saved?.legs[event.id],
+      };
     });
     this.draw();
 
@@ -198,6 +350,137 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       stop.at = place ? [place.lon, place.lat] : undefined;
       if (place) this.draw();
     }
+    this.findPaths();
+  }
+
+  /** Every leg the same way */
+  setMode(mode: TravelMode) {
+    this.mode = mode;
+    this.stops.forEach((s) => (s.mode = undefined));
+    this.saveRoutes();
+    if (!this.finding()) this.findPaths();
+  }
+
+  /** One leg its own way, e.g. a walk between two train rides */
+  setLegMode(stop: Stop, mode: TravelMode) {
+    stop.mode = mode;
+    this.saveRoutes();
+    if (!this.finding()) this.findPaths();
+  }
+
+  /** Kept for the day, and synced to the user's other devices */
+  private saveRoutes() {
+    const legs = Object.fromEntries(this.stops.flatMap((s) => (s.mode ? [[s.event.id, s.mode]] : [])));
+    this.sync.saveRoutes(this.from, { mode: this.mode, legs });
+  }
+
+  /** Opens the shared leg menu under this leg's button */
+  openLegMenu(stop: Stop, event: MouseEvent, menu: HTMLElement) {
+    this.menuStop = stop;
+    placeMenu(menu, event, 'left');
+  }
+
+  openStyleMenu(event: MouseEvent, menu: HTMLElement) {
+    placeMenu(menu, event, 'right');
+  }
+
+  styleLabel() {
+    return STYLES.find((s) => s.id === this.mapStyle)!.label;
+  }
+
+  setMapStyle(id: StyleId) {
+    if (id === this.mapStyle) return;
+    this.mapStyle = id;
+    localStorage.setItem(STYLE_KEY, id);
+    this.hoveredPin = undefined;
+    // A full reload, not a diff, so 'style.load' fires and the pins go back on
+    this.map?.setStyle(styleFor(id), { diff: false });
+  }
+
+  /** Lights up a stop's pin while its list entry is pointed at or focused; null puts it out */
+  highlight(stop: Stop | null) {
+    if (!this.ready || !this.map) return;
+    if (this.hoveredPin) this.map.setFeatureState({ source: 'stops', id: this.hoveredPin }, { hover: false });
+    this.hoveredPin = stop?.at ? stop.n : undefined;
+    if (this.hoveredPin) this.map.setFeatureState({ source: 'stops', id: this.hoveredPin }, { hover: true });
+  }
+
+  modeOf(id: TravelMode) {
+    return this.modes.find((m) => m.id === id)!;
+  }
+
+  legMode(stop: Stop) {
+    return stop.mode ?? this.mode;
+  }
+
+  /** A day button is on when every leg goes that way; with legs picked differently none is */
+  isDayMode(mode: TravelMode) {
+    const legs = this.stops.filter((s) => this.hasLeg(s));
+    return legs.length ? legs.every((s) => this.legMode(s) === mode) : this.mode === mode;
+  }
+
+  /** A pin with a pin before it on the map */
+  hasLeg(stop: Stop) {
+    return !!stop.at && this.stops.find((s) => s.at) !== stop;
+  }
+
+  /** Google Maps directions for the leg that ends at this stop */
+  legDirections(stop: Stop) {
+    const placed = this.stops.filter((s) => s.at);
+    const from = placed[placed.indexOf(stop) - 1];
+    return directionsUrl(from.event.location!, stop.event.location!, this.legMode(stop));
+  }
+
+  /**
+   * Paths between consecutive pins of a single day, one at a time so the free routers aren't flooded.
+   * A leg keeps its old line until its new one arrives; paths already found come back at once from memory.
+   */
+  private async findPaths() {
+    const run = ++this.routeRun;
+    const placed = this.stops.filter((s) => s.at);
+    const oneDay = this.from === this.to;
+    const modes = placed.map((s) => (oneDay ? this.legMode(s) : 'line'));
+    placed.forEach((s, i) => (s.loading = i > 0 && modes[i] !== 'line'));
+    this.routing = placed.some((s) => s.loading);
+    this.drawPaths();
+    for (let i = 1; i < placed.length; i++) {
+      const route = modes[i] === 'line' ? null : await this.path(placed[i - 1], placed[i], modes[i]);
+      if (run !== this.routeRun) return;
+      placed[i].route = route ?? undefined;
+      placed[i].loading = false;
+      this.drawPaths();
+    }
+    this.routing = false;
+  }
+
+  /** Null when there's no way by this mode (across a sea, no transit timetable that day) or the leg starts with a flight */
+  private path(from: Stop, to: Stop, mode: TravelMode): Promise<Route | null> {
+    if (findFlight(`${from.event.title} ${from.event.location ?? ''}`)) return Promise.resolve(null);
+    const [a, b] = [from.at!, to.at!];
+    if (mode === 'transit') {
+      // Leaving when the earlier event ends (or the next starts, after an all-day one)
+      const leave = moment.min(from.event.endMoment, to.event.startMoment).toISOString();
+      return fetchPath(
+        `https://api.transitous.org/api/v1/plan?fromPlace=${a[1]},${a[0]}&toPlace=${b[1]},${b[0]}&time=${leave}`,
+        (plan: TransitPlan) => transitRoute(plan)
+      );
+    }
+    // FOSSGIS's OSRM servers, which openstreetmap.org's own directions use: free, no key
+    const profile = mode === 'foot' ? 'routed-foot/route/v1/foot' : 'routed-car/route/v1/driving';
+    return fetchPath(
+      `https://routing.openstreetmap.de/${profile}/${a.join(',')};${b.join(',')}?overview=full&geometries=geojson`,
+      // OSRM durations are in seconds
+      (r: { routes?: { duration: number; geometry: { coordinates: LonLat[] } }[] }) => {
+        const route = r.routes?.[0];
+        return route ? { path: route.geometry.coordinates, minutes: Math.round(route.duration / 60) } : null;
+      }
+    );
+  }
+
+  /** Only the lines: the view stays where it is */
+  private async drawPaths() {
+    await this.loaded;
+    (this.map?.getSource('route') as maplibre.GeoJSONSource | undefined)?.setData(this.route());
   }
 
   /** Pins and the dashed line through them in order, and the view fitted around them */
@@ -233,14 +516,24 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     return {
       type: 'FeatureCollection',
       features: this.stops.flatMap((s) =>
-        s.at ? [{ type: 'Feature' as const, properties: { n: s.n }, geometry: { type: 'Point' as const, coordinates: s.at } }] : []
+        s.at
+          ? [{ type: 'Feature' as const, id: s.n, properties: { n: s.n }, geometry: { type: 'Point' as const, coordinates: s.at } }]
+          : []
       ),
     };
   }
 
+  /** One line per leg: its path when found, else straight */
   private route(): maplibre.GeoJSONSourceSpecification['data'] {
-    const coordinates = this.stops.flatMap((s) => (s.at ? [s.at] : []));
-    return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } };
+    const placed = this.stops.filter((s) => s.at);
+    return {
+      type: 'FeatureCollection',
+      features: placed.slice(1).map((to, i) => ({
+        type: 'Feature' as const,
+        properties: { routed: !!to.route, loading: !!to.loading },
+        geometry: { type: 'LineString' as const, coordinates: to.route?.path ?? [placed[i].at!, to.at!] },
+      })),
+    };
   }
 
   private when(event: Event, oneDay: boolean) {
@@ -255,6 +548,19 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     const from = moment(this.from);
     return this.from === this.to ? from.format('dddd D MMMM') : `${from.format('D MMM')} – ${moment(this.to).format('D MMM YYYY')}`;
   }
+}
+
+/** Puts a popover menu under the button that opens it (above when there's no room), lined up with its left or right edge; the button's popovertarget then shows it */
+function placeMenu(menu: HTMLElement, event: MouseEvent, align: 'left' | 'right') {
+  const button = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const below = button.bottom + 4 + 190 < window.innerHeight;
+  Object.assign(menu.style, {
+    left: align === 'left' ? `${button.left}px` : '',
+    right: align === 'right' ? `${window.innerWidth - button.right}px` : '',
+    top: below ? `${button.bottom + 4}px` : '',
+    bottom: below ? '' : `${window.innerHeight - button.top + 4}px`,
+    transformOrigin: `${below ? 'top' : 'bottom'} ${align}`,
+  });
 }
 
 /** Built as nodes, so titles and places from the calendar are never read as HTML */

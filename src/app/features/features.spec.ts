@@ -7,7 +7,7 @@ import { parseEventText } from './text-event';
 import { namesPlace, upcomingLocations, weatherWarnings, withoutRepeatedStreet } from './weather';
 import { isTrip, tripNights, yearStats } from './year-review';
 import { parseAviationstack } from './flight-status';
-import { bufferVerdict, distanceKm, geohash, neighbours, routeSummary, routeTtlMs } from './travel';
+import { bufferVerdict, decodePolyline, distanceKm, geohash, neighbours, routeSummary, routeTtlMs, transitRoute, travelTime, directionsUrl } from './travel';
 import { footballCandidates, leaveBy, ticketmasterNearby } from './crowd';
 import { dateQuery, searchEvents } from './search';
 import { activePins, countdown } from './countdowns';
@@ -174,6 +174,16 @@ describe('mergeSync', () => {
     expect(merged.usage['phone'].tomtom!.count).toBe(3);
     expect(merged.usage['laptop'].tomtom!.count).toBe(7);
     expect(mergeSync(local, null, 'phone').keys).toEqual(local.keys);
+  });
+
+  it('keeps the newest route choice per day', () => {
+    const day = (mode: 'foot' | 'car', at: number) => ({ mode, legs: {}, at });
+    const local = { keys: {}, usage: {}, routes: { '2026-12-19': day('foot', 5), '2026-12-20': day('foot', 1) } };
+    const remote = { keys: {}, usage: {}, routes: { '2026-12-20': day('car', 2), '2026-12-21': day('car', 1) } };
+    const merged = mergeSync(local, remote, 'phone');
+    expect(merged.routes).toEqual({ '2026-12-19': day('foot', 5), '2026-12-20': day('car', 2), '2026-12-21': day('car', 1) });
+    // Files from before routes were synced
+    expect(mergeSync(local, { keys: {}, usage: {} }, 'phone').routes).toEqual(local.routes);
   });
 });
 
@@ -446,5 +456,47 @@ describe('namesPlace', () => {
     expect(namesPlace("nando's", "Nando's, Kings Way, Stevenage")).toBeTrue();
     expect(namesPlace('Cafe Rouge', 'Café Rouge, High Street')).toBeTrue();
     expect(namesPlace('6 Merchants Walk, Bath', '6, Merchants Walk, Bath, BA1 1AA')).toBeTrue();
+  });
+});
+
+describe('route paths', () => {
+  it('decodes polylines', () => {
+    // Google's documented example
+    expect(decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@')).toEqual([
+      [-120.2, 38.5],
+      [-120.95, 40.7],
+      [-126.453, 43.252],
+    ]);
+  });
+
+  it('takes the first transit trip, even when walking is as quick, and the walk only without one', () => {
+    const leg = (mode: string, points: string, routeShortName?: string) => ({ mode, routeShortName, legGeometry: { points, precision: 5 } });
+    const ride = { duration: 1140, legs: [leg('WALK', '_p~iF~ps|U'), leg('BUS', '_flwFn`faV', '29'), leg('REGIONAL_RAIL', '_p~iF~ps|U')] };
+    const walk = { duration: 960, legs: [leg('WALK', '_p~iF~ps|U')] };
+    expect(transitRoute({ itineraries: [ride], direct: [walk] })).toEqual({
+      path: [
+        [-120.2, 38.5],
+        [-120.95, 40.7],
+        [-120.2, 38.5],
+      ],
+      minutes: 19,
+      via: 'Bus 29 → Train',
+    });
+    expect(transitRoute({ itineraries: [], direct: [walk] })).toEqual({ path: [[-120.2, 38.5]], minutes: 16, via: 'Walk' });
+    expect(transitRoute({ itineraries: [] })).toBeNull();
+  });
+
+  it('says how long a trip takes', () => {
+    expect(travelTime(0.4)).toBe('1 min');
+    expect(travelTime(25)).toBe('25 min');
+    expect(travelTime(60)).toBe('1 h');
+    expect(travelTime(80)).toBe('1 h 20 min');
+  });
+
+  it('links to directions by the chosen way', () => {
+    expect(directionsUrl('Trafalgar Square', 'British Museum', 'foot')).toBe(
+      'https://www.google.com/maps/dir/?api=1&origin=Trafalgar%20Square&destination=British%20Museum&travelmode=walking'
+    );
+    expect(directionsUrl('A', 'B', 'line')).not.toContain('travelmode');
   });
 });

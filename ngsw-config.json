@@ -46,12 +46,36 @@
     {
       "name": "map",
       "urls": [
-        "https://tiles.openfreemap.org/**"
+        "https://tiles.openfreemap.org/**",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/**",
+        "https://s3.amazonaws.com/elevation-tiles-prod/**"
       ],
       "cacheConfig": {
         "strategy": "performance",
         "maxAge": "30d",
         "maxSize": 3000
+      }
+    },
+    {
+      "name": "routes",
+      "urls": [
+        "https://routing.openstreetmap.de/**"
+      ],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxAge": "30d",
+        "maxSize": 500
+      }
+    },
+    {
+      "name": "transit",
+      "urls": [
+        "https://api.transitous.org/**"
+      ],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxAge": "1d",
+        "maxSize": 200
       }
     }
   ]
