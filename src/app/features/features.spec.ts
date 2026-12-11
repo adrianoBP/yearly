@@ -4,7 +4,7 @@ import { mergeSync } from '../services/sync';
 import { findFlight } from './flight';
 import { findBridges, holidaysFor } from './leave-planner';
 import { parseEventText } from './text-event';
-import { namesPlace, upcomingLocations, weatherWarnings } from './weather';
+import { namesPlace, upcomingLocations, weatherWarnings, withoutRepeatedStreet } from './weather';
 import { isTrip, tripNights, yearStats } from './year-review';
 import { parseAviationstack } from './flight-status';
 import { bufferVerdict, distanceKm, geohash, neighbours, routeSummary, routeTtlMs } from './travel';
@@ -420,6 +420,18 @@ describe('itinerary', () => {
     ];
     expect(itinerary(events, '2026-12-12', '2026-12-12').map((e) => e.title)).toEqual(['Trip', 'No place', 'Lunch', 'Dinner']);
     expect(itinerary(events, '2026-12-12', '2026-12-13').map((e) => e.title)).toEqual(['Trip', 'No place', 'Lunch', 'Dinner', 'Next day']);
+  });
+});
+
+describe('withoutRepeatedStreet', () => {
+  it("drops Google Maps' short repeat of the street", () => {
+    expect(withoutRepeatedStreet('Circus Lane, Circus Ln, Edinburgh, UK')).toBe('Circus Lane, Edinburgh, UK');
+    expect(withoutRepeatedStreet('Victoria Street, Victoria St, Edinburgh, UK')).toBe('Victoria Street, Edinburgh, UK');
+  });
+
+  it('keeps places that only share a word', () => {
+    expect(withoutRepeatedStreet('Hotel Du Vin, Hotel Road, Edinburgh')).toBe('Hotel Du Vin, Hotel Road, Edinburgh');
+    expect(withoutRepeatedStreet('British Museum, London')).toBe('British Museum, London');
   });
 });
 

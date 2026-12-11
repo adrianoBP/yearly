@@ -55,20 +55,28 @@ function loadMapLibre() {
 export class RouteMapComponent implements AfterViewInit, OnDestroy {
   closeIcon = lucide.X;
   mapIcon = lucide.MapPinned;
+  pinIcon = lucide.MapPin;
   mapsUrl = mapsUrl;
   @ViewChild('map', { static: true }) mapElement!: ElementRef<HTMLElement>;
 
   from: string;
   to: string;
   stops: Stop[] = [];
+  /** The view is on these days' pins; until then a loading cover hides the map's default place */
+  framed = false;
 
   private parameters: RouteMapParameters;
   private lib = loadMapLibre();
   private map?: maplibre.Map;
   private popup?: maplibre.Popup;
   private loaded?: Promise<unknown>;
+  private ready = false;
   private destroyed = false;
-  private resizer = new ResizeObserver(() => this.map?.resize());
+  private resizer = new ResizeObserver(() => {
+    this.map?.resize();
+    // A fit asked for while the panel was still growing in was skipped: retry now there's room
+    if (this.ready && !this.framed) this.ngZone.run(() => this.frame());
+  });
   /** Bumped on every change of days, so a slow lookup for old days doesn't draw */
   private run = 0;
 
@@ -139,6 +147,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
         });
         map.on('mouseenter', 'stops', () => (map.getCanvas().style.cursor = 'pointer'));
         map.on('mouseleave', 'stops', () => (map.getCanvas().style.cursor = ''));
+        this.ready = true;
       });
       // The panel grows in, so the map's size is only final once it has
       this.resizer.observe(this.mapElement.nativeElement);
@@ -171,6 +180,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private async load() {
     const run = ++this.run;
     const oneDay = this.from === this.to;
+    this.framed = false;
     this.popup?.remove();
     let pin = 0;
     this.stops = itinerary(this.parameters.events, this.from, this.to).map((event) => {
@@ -190,14 +200,31 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
   /** Pins and the dashed line through them in order, and the view fitted around them */
   private async draw() {
-    const lib = await this.lib;
     await this.loaded;
     (this.map?.getSource('stops') as maplibre.GeoJSONSource | undefined)?.setData(this.pins());
     (this.map?.getSource('route') as maplibre.GeoJSONSource | undefined)?.setData(this.route());
+    this.frame();
+  }
+
+  /** Fits the view around the found pins; MapLibre silently skips a fit while the map is smaller than its padding */
+  private frame() {
     const points = this.stops.flatMap((s) => (s.at ? [s.at] : []));
-    if (!points.length) return;
-    const bounds = points.reduce((b, p) => b.extend(p), new lib.LngLatBounds(points[0], points[0]));
-    this.map?.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 600 });
+    if (!this.map || !points.length) return;
+    const [lons, lats] = [points.map((p) => p[0]), points.map((p) => p[1])];
+    const bounds: maplibre.LngLatBoundsLike = [
+      [Math.min(...lons), Math.min(...lats)],
+      [Math.max(...lons), Math.max(...lats)],
+    ];
+    const options = { padding: 60, maxZoom: 15 };
+    if (!this.map.cameraForBounds(bounds, options)) return;
+    // The first fit jumps, so the cover lifts on the right place; later pins glide the view along
+    this.map.fitBounds(bounds, { ...options, duration: this.framed ? 600 : 0 });
+    this.framed = true;
+  }
+
+  /** Still loading the map or looking up places, as opposed to having none to show */
+  finding() {
+    return !this.ready || this.stops.some((s) => s.at === null);
   }
 
   private pins(): maplibre.GeoJSONSourceSpecification['data'] {

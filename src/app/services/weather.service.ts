@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import moment from 'moment';
-import { DailyForecast, OpenMeteoDaily, namesPlace, toForecast, upcomingLocations } from '../features/weather';
+import { DailyForecast, OpenMeteoDaily, namesPlace, toForecast, upcomingLocations, withoutRepeatedStreet } from '../features/weather';
 import { Event } from '../interfaces/event.interface';
 import { IntegrationsService } from './integrations.service';
 
@@ -23,7 +23,7 @@ export class WeatherService {
   constructor(private integrations: IntegrationsService) {}
 
   async geocode(location: string): Promise<Place | null> {
-    const query = location.trim();
+    const query = withoutRepeatedStreet(location.trim());
     if (!query) return null;
     const url =
       'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=' + encodeURIComponent(query);

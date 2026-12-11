@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Subject, lastValueFrom } from 'rxjs';
+import { Subject, lastValueFrom, timeout } from 'rxjs';
 import { PROVIDERS, ProviderId, periodKey, periodResetDate } from './integrations';
 import { KeyMap, SyncFile, UsageEntry, UsageMap } from './sync';
 import { UtilService } from './util.service';
@@ -173,7 +173,8 @@ export class IntegrationsService {
     const cached = this.cached(cacheKey);
     if (cached && this.now().getTime() - cached.at < ttlMs) return cached.data as T;
     try {
-      const data = await lastValueFrom(this.http.get<T>(url));
+      // A free service that stops answering would otherwise leave its callers waiting for minutes
+      const data = await lastValueFrom(this.http.get<T>(url).pipe(timeout(10_000)));
       this.store(cacheKey, data);
       return data;
     } catch (err) {

@@ -75,3 +75,18 @@ export function namesPlace(query: string, displayName: string): boolean {
   const found = new Set(words(displayName));
   return words(query.split(',')[0]).every((w) => found.has(w));
 }
+
+/** Google Maps repeats a street in short form ("Circus Lane, Circus Ln, Edinburgh, UK"), which the place search can't find: drops the repeat */
+export function withoutRepeatedStreet(location: string): string {
+  const parts = location.split(',').map((p) => p.trim());
+  const [name, next] = [words(parts[0]), words(parts[1] ?? '')];
+  const [last, short] = [name.at(-1) ?? '', next.at(-1) ?? ''];
+  const repeat =
+    parts.length > 2 &&
+    name.length > 1 &&
+    name.length === next.length &&
+    name.slice(0, -1).join(' ') === next.slice(0, -1).join(' ') &&
+    short.length < last.length &&
+    short[0] === last[0];
+  return repeat ? [parts[0], ...parts.slice(2)].join(', ') : location;
+}
