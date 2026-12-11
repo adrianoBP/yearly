@@ -20,7 +20,9 @@
   }
   <div>
     <h2>{{ utilService.getFormattedDate(parameters.date, 'dddd, D MMMM') }}</h2>
-    <p class="sheet-sub">{{ events.length }} {{ events.length === 1 ? 'event' : 'events' }} · {{ parameters.date.getFullYear() }}</p>
+    <p class="sheet-sub">{{ events.length - taskCount }} {{ events.length - taskCount === 1 ? 'event' : 'events' }}
+      @if (taskCount) { · {{ taskCount }} {{ taskCount === 1 ? 'task' : 'tasks' }} }
+      · {{ parameters.date.getFullYear() }}</p>
   </div>
   @if (parameters.onShowMap && features.isOn('route-map') && hasPlaces()) {
     <button class="icon-btn"
@@ -51,6 +53,10 @@
 
 <ul class="sheet-body events stagger">
   @for (event of events; track event.id) {
+    @if (startsTasks($index)) {
+      <li class="section"
+          role="presentation">Tasks</li>
+    }
     <li class="event"
         tabindex="0"
         (click)="openEvent(event)"

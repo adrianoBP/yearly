@@ -7,7 +7,7 @@ import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { CalendarService } from '../../services/api/calendar.service';
-import { UtilService, canEditEvent } from '../../services/util.service';
+import { UtilService, canEditEvent, isTask } from '../../services/util.service';
 import { CountdownsService, dayPinId } from '../../services/countdowns.service';
 import { FeaturesService } from '../../services/features.service';
 import { EditEventParameters } from '../event-edit/event-edit.component';
@@ -95,9 +95,20 @@ export class EventsListComponent {
     this.showDay();
   }
 
+  get taskCount(): number {
+    return this.events.filter(isTask).length;
+  }
+
+  /** Tasks are sorted last; the first one opens their section */
+  startsTasks(index: number): boolean {
+    return isTask(this.events[index]) && (index === 0 || !isTask(this.events[index - 1]));
+  }
+
   sortEvents(): void {
-    // Sort by event start time, if same, sort by end time
+    // Tasks after events, then by start time, if same, by end time
     this.events.sort((a, b) => {
+      const taskDiff = Number(isTask(a)) - Number(isTask(b));
+      if (taskDiff) return taskDiff;
       const startDiff = a.startMoment.diff(b.startMoment);
       if (startDiff == 0) return a.endMoment.diff(b.endMoment) || a.startMoment.diff(b.startMoment);
       return startDiff;

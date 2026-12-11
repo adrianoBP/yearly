@@ -26,7 +26,7 @@ import { YearReviewParameters } from '../../windows/year-review/year-review.comp
 import { SearchCommand, SearchComponent } from './search/search.component';
 import { CountdownsService } from '../../services/countdowns.service';
 import { Pin, countdown } from '../../features/countdowns';
-import { canEditEvent } from '../../services/util.service';
+import { canEditEvent, isTask } from '../../services/util.service';
 import { NotificationsService } from '../../services/notifications.service';
 import { WeatherService } from '../../services/weather.service';
 
@@ -74,7 +74,10 @@ export class HomeComponent {
   private events: Event[] = [];
   // shortcut: lives as long as this page, so returning from settings refetches; fine while settings can change what is shown
   private yearCache = new Map<number, Event[]>();
+  /** What the year grid draws: tasks are left out */
   eventsByDay = new Map<string, Event[]>();
+  /** Every event, tasks included, for the day panel */
+  private allEventsByDay = new Map<string, Event[]>();
 
   calendars: GoogleCalendar[] = [];
 
@@ -308,7 +311,8 @@ export class HomeComponent {
     this.events = events;
     // Keep local edits when coming back to this year
     this.yearCache.set(this.year, events);
-    this.eventsByDay = bucketEventsByDay(events, this.year);
+    this.eventsByDay = bucketEventsByDay(events.filter((e) => !isTask(e)), this.year);
+    this.allEventsByDay = bucketEventsByDay(events, this.year);
     if (!this.drag) this.countdowns.refresh(events);
     this.updateBadge();
     this.scheduleNotifications();
@@ -525,15 +529,7 @@ export class HomeComponent {
     } as EventDisplayDetails;
   }
 
-  onDayClickEvent({
-    date,
-    events,
-    mouseEvent,
-  }: {
-    date: Date;
-    events: Event[];
-    mouseEvent: MouseEvent;
-  }) {
+  onDayClickEvent({ date, mouseEvent }: { date: Date; mouseEvent: MouseEvent }) {
     this.preview = null;
     // If user clicks on the left side of the screen, open the window on the right side and vice versa
     const side = mouseEvent.clientX < window.innerWidth / 2 ? 'right' : 'left';
@@ -542,20 +538,20 @@ export class HomeComponent {
       this.pickNewEventDay(date, side);
       return;
     }
-    this.openDay(date, events, side);
+    this.openDay(date, side);
   }
 
   /** The day's panel, listing its events */
-  private openDay(date: Date, events: Event[], side: 'left' | 'right') {
+  private openDay(date: Date, side: 'left' | 'right') {
     const parameters: EventsListParameters = {
-      events,
+      events: this.allEventsByDay.get(dayKey(date)) ?? [],
       date,
       onEventUpdated: (updated) =>
         this.setEvents([...this.events.filter((event) => event.id !== updated.id), updated]),
       // The panel can move to other days: follow the one it's on
       onShowMap: () => this.openRouteMap(parameters.date, null),
       // Days of the year on screen; eventsByDay is keyed without the year
-      eventsOn: (day) => (day.getFullYear() === this.year ? this.eventsByDay.get(dayKey(day)) ?? [] : null),
+      eventsOn: (day) => (day.getFullYear() === this.year ? this.allEventsByDay.get(dayKey(day)) ?? [] : null),
     };
     this.windowsService.openWindow(
       'list-events',
@@ -685,7 +681,7 @@ export class HomeComponent {
       // A pinned day (or an event whose year hasn't loaded): its panel, once its year is on screen
       // shortcut: a year not fetched yet lists no events; wait for loadEventsIntoCalendars if that comes up
       await shown;
-      this.openDay(date.toDate(), this.eventsByDay.get(dayKey(date.toDate())) ?? [], 'right');
+      this.openDay(date.toDate(), 'right');
       return;
     }
     const details = { ...event, canEdit: canEditEvent(event, this.userService.emailAddress) } as EventDisplayDetails;

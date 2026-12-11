@@ -100,3 +100,7 @@ export const popupMinutes = (reminders: GoogleReminder[] = []) =>
 /** Only the user's own normal events, or events on shared group calendars, can be changed */
 export const canEditEvent = (event: Event, email: string) =>
   event.eventType === 'default' && (event.creator?.email === email || event.isGroupCalendar);
+
+/** Google copies timed Google Tasks into the calendar as focus-time events that link back to the task */
+export const isTask = (event: Event) =>
+  event.eventType === 'focusTime' && !!event.description?.includes('tasks.google.com/task/');
