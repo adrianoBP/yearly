@@ -19,6 +19,8 @@ function loadRoutes(): RouteChoices {
 }
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'error';
+/** Where a day's route choices are: in Drive for the other devices, on their way there, or only on this device */
+export type RouteSyncState = 'synced' | 'syncing' | 'local';
 
 /** Keeps API keys, usage and the map's route choices in the hidden app folder of the user's own Google Drive */
 @Injectable()
@@ -37,6 +39,21 @@ export class SyncService {
   /** Syncs run one after another so two never write the file at once */
   private queue = Promise.resolve();
   private routesChanged = new Subject<void>();
+  /** A change here that hasn't reached Drive yet */
+  private pending = false;
+  /** Fires when a sync brings route choices made on another device */
+  readonly routesSynced = new Subject<void>();
+  /** The route choices in Drive as of the last good sync */
+  private routesOnDrive: RouteChoices = {};
+
+  /** Null when the day has no saved choices */
+  routeSyncState(day: string): RouteSyncState | null {
+    const choice = this.routesFor(day);
+    if (!choice) return null;
+    if (this.routesOnDrive[day]?.at === choice.at) return 'synced';
+    // Off: not signed in to Google, or the mock calendar
+    return this.status === 'error' || this.status === 'off' ? 'local' : 'syncing';
+  }
 
   /** A day's saved route choices, from this device or a synced one */
   routesFor(day: string): DayRoutes | undefined {
@@ -46,6 +63,7 @@ export class SyncService {
   /** Saves a day's route choices straight away; they reach Drive with the next sync */
   saveRoutes(day: string, choice: Omit<DayRoutes, 'at'>) {
     localStorage.setItem(ROUTES, JSON.stringify({ ...loadRoutes(), [day]: { ...choice, at: Date.now() } }));
+    this.pending = true;
     this.routesChanged.next();
   }
 
@@ -53,9 +71,15 @@ export class SyncService {
   start() {
     if (this.started || this.utilService.mockData) return;
     this.started = true;
+    this.integrations.changed.subscribe(() => (this.pending = true));
     merge(this.integrations.changed, this.routesChanged)
       .pipe(debounceTime(3000))
       .subscribe(() => this.sync());
+    // Phones keep the app alive in the background: coming back to it pulls what other devices changed meanwhile,
+    // and leaving it sends what's waiting, rather than losing it if the app is closed before the 3 s are up
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' || this.pending) this.sync();
+    });
     this.sync();
   }
 
@@ -67,18 +91,25 @@ export class SyncService {
   private async run() {
     const auth = this.injector.get(GoogleAuthService);
     this.status = 'syncing';
+    this.pending = false;
     try {
       this.fileId ??= await this.findFile(auth);
       const remote = this.fileId ? await auth.makeRequest<SyncFile>(`${DRIVE}/${this.fileId}?alt=media`, 'get', null, false) : null;
-      const merged = mergeSync({ ...this.integrations.syncData(), routes: loadRoutes() }, remote, this.integrations.deviceId);
+      const local = loadRoutes();
+      const merged = mergeSync({ ...this.integrations.syncData(), routes: local }, remote, this.integrations.deviceId);
       this.integrations.applySync(merged);
       localStorage.setItem(ROUTES, JSON.stringify(merged.routes));
+      if (JSON.stringify(merged.routes) !== JSON.stringify(local)) this.routesSynced.next();
 
       if (this.fileId == null) {
         const created = await auth.makeRequest<{ id: string }>(DRIVE, 'post', { name: FILE_NAME, parents: ['appDataFolder'] }, false);
         this.fileId = created.id;
       }
-      await auth.makeRequest(`${UPLOAD}/${this.fileId}?uploadType=media`, 'patch', merged, false);
+      // Coming back to the app often changes nothing: no need to write the same file again
+      if (JSON.stringify(merged) !== JSON.stringify(remote)) {
+        await auth.makeRequest(`${UPLOAD}/${this.fileId}?uploadType=media`, 'patch', merged, false);
+      }
+      this.routesOnDrive = merged.routes ?? {};
       this.status = 'synced';
       this.error = '';
     } catch (e) {
@@ -86,6 +117,8 @@ export class SyncService {
       console.warn('Sync failed', e);
       this.error = typeof e === 'string' ? e.split(/(?<=\.)\s/)[0] : '';
       this.status = 'error';
+      // Tried again on the next change or return to the app
+      this.pending = true;
     }
   }
 

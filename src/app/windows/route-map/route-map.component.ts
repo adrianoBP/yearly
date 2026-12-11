@@ -2,10 +2,12 @@ import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild } fr
 import type * as maplibre from 'maplibre-gl';
 import * as lucide from 'lucide';
 import moment from 'moment';
+import { Subscription } from 'rxjs';
 import { findFlight } from '../../features/flight';
 import { itinerary, mapsUrl } from '../../features/itinerary';
 import { directionsUrl, LonLat, Route, TransitPlan, TravelMode, transitRoute, travelTime } from '../../features/travel';
 import { Event } from '../../interfaces/event.interface';
+import { DayRoutes } from '../../services/sync';
 import { SyncService } from '../../services/sync.service';
 import { WeatherService } from '../../services/weather.service';
 import { DatePickerComponent, toDateKey } from '../../shared/date-picker/date-picker.component';
@@ -139,6 +141,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   checkIcon = lucide.Check;
   layersIcon = lucide.Layers;
   directionsIcon = lucide.Navigation;
+  syncIcons = { synced: lucide.CloudCheck, syncing: lucide.CloudUpload, local: lucide.CloudOff };
   styles = STYLES;
   mapStyle: StyleId = STYLES.find((s) => s.id === localStorage.getItem(STYLE_KEY))?.id ?? 'positron';
   /** The leg whose menu is open */
@@ -181,6 +184,9 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private routeRun = 0;
   /** The pin lit up from the list */
   private hoveredPin?: number;
+  /** When the day's shown route choices were saved, here or on another device */
+  private choicesAt?: number;
+  private synced: Subscription;
 
   constructor(
     public windowsService: WindowsService,
@@ -189,6 +195,13 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     private ngZone: NgZone
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as RouteMapParameters;
+    // Choices for this day arriving from another device while the map is open replace the ones shown, if newer
+    this.synced = this.sync.routesSynced.subscribe(() => {
+      const saved = this.from === this.to ? this.sync.routesFor(this.from) : undefined;
+      if (!saved || saved.at <= (this.choicesAt ?? 0)) return;
+      this.applyChoices(saved);
+      if (!this.finding()) this.findPaths();
+    });
     this.from = this.to = toDateKey(this.parameters.date);
   }
 
@@ -302,6 +315,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy() {
     this.destroyed = true;
+    this.synced.unsubscribe();
     this.resizer.disconnect();
     this.map?.remove();
   }
@@ -331,6 +345,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     // The day's route choices as last saved here or on another device; straight lines until something is picked
     const saved = oneDay ? this.sync.routesFor(this.from) : undefined;
     this.mode = saved?.mode ?? 'line';
+    this.choicesAt = saved?.at;
     this.stops = itinerary(this.parameters.events, this.from, this.to).map((event) => {
       const placed = !!event.location?.trim();
       return {
@@ -372,6 +387,22 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private saveRoutes() {
     const legs = Object.fromEntries(this.stops.flatMap((s) => (s.mode ? [[s.event.id, s.mode]] : [])));
     this.sync.saveRoutes(this.from, { mode: this.mode, legs });
+    this.choicesAt = this.sync.routesFor(this.from)?.at;
+  }
+
+  /** Whether this day's route choices have reached the user's other devices; null for several days or nothing picked */
+  syncState() {
+    return this.from === this.to ? this.sync.routeSyncState(this.from) : null;
+  }
+
+  syncError() {
+    return this.sync.error;
+  }
+
+  private applyChoices(saved: DayRoutes) {
+    this.mode = saved.mode;
+    this.stops.forEach((s) => (s.mode = saved.legs[s.event.id]));
+    this.choicesAt = saved.at;
   }
 
   /** Opens the shared leg menu under this leg's button */
@@ -510,6 +541,14 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   /** Still loading the map or looking up places, as opposed to having none to show */
   finding() {
     return !this.ready || this.stops.some((s) => s.at === null);
+  }
+
+  /**
+   * Done looking and no place was found. Not merely "done looking": the cover is still fading out (or waiting for
+   * room to fit the pins) after the last place is found, and must keep saying it's loading meanwhile.
+   */
+  nothingToShow() {
+    return !this.finding() && !this.stops.some((s) => s.at);
   }
 
   private pins(): maplibre.GeoJSONSourceSpecification['data'] {

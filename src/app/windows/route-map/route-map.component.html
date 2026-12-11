@@ -28,12 +28,12 @@
       <div class="map-cover"
            [class.gone]="framed"
            [attr.aria-hidden]="framed">
-        @if (finding()) {
+        @if (nothingToShow()) {
+          <span role="status">No places to show on the map</span>
+        } @else {
           <svg class="drop" [appIcon]="pinIcon"
                size="1.75rem" />
           <span role="status">Finding places…</span>
-        } @else {
-          <span role="status">No places to show on the map</span>
         }
       </div>
       @if (routing && framed) {
@@ -69,6 +69,19 @@
           </button>
         }
       </div>
+      @if (syncState(); as state) {
+        <p class="sync-state"
+           [class]="state"
+           role="status"
+           [title]="state === 'local' && syncError() ? syncError() : ''">
+          <svg [appIcon]="syncIcons[state]" />
+          @switch (state) {
+            @case ('synced') { Synced to your other devices }
+            @case ('syncing') { Syncing to your other devices… }
+            @case ('local') { Saved on this device only }
+          }
+        </p>
+      }
     }
 
     <ol class="stops stagger">
