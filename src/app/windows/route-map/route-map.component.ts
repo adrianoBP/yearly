@@ -94,13 +94,13 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     if (this.destroyed) return;
     // Outside Angular: the map redraws every frame while moving, which needn't check the page each time
     this.ngZone.runOutsideAngular(() => {
-      // No buttons on the map: pinch, scroll or double-click to zoom; the credit sits under it instead
+      // No zoom buttons: pinch, scroll or double-click to zoom. OpenStreetMap's licence wants its credit on the map: a small ⓘ that opens it
       const map = (this.map = new lib.Map({
         container: this.mapElement.nativeElement,
         style: STYLE,
         center: [-0.12, 51.5],
         zoom: 9,
-        attributionControl: false,
+        attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
       }));
@@ -147,6 +147,8 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
         });
         map.on('mouseenter', 'stops', () => (map.getCanvas().style.cursor = 'pointer'));
         map.on('mouseleave', 'stops', () => (map.getCanvas().style.cursor = ''));
+        // The compact credit starts open until the first drag: fold it to its ⓘ straight away
+        map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
         this.ready = true;
       });
       // The panel grows in, so the map's size is only final once it has
