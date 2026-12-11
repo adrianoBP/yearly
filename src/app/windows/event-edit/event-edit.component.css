@@ -118,20 +118,19 @@
   color: var(--text-muted);
 }
 
-/* Soft filled fields instead of outlined boxes */
+/* Compact fields; white like the rest so they never read as disabled */
 .group input[type='date'],
 .group input[type='time'],
 .group select {
   height: 2.1rem;
   padding: 0 0.6rem;
   font-size: 0.88rem;
-  background: var(--surface-subtle);
-  border-color: var(--border-subtle);
+  background: var(--surface);
 }
 
 .group input:hover:not(:disabled),
 .group select:hover:not(:disabled) {
-  border-color: var(--border);
+  border-color: var(--text-faint);
 }
 
 .group :is(input, select):focus {
@@ -174,8 +173,8 @@
   width: 100%;
   padding: 0.45rem 0.6rem;
   font-size: 0.88rem;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 
@@ -190,6 +189,10 @@
   resize: none;
   /* Grows with its content where supported */
   field-sizing: content;
+}
+
+.group :is(input, select, textarea):disabled {
+  background: var(--surface-2);
 }
 
 .group textarea:focus {

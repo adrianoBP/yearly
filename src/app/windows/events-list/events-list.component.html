@@ -1,8 +1,36 @@
 <header class="sheet-header">
+  <!-- First, so the arrows never move as the day's other buttons come and go -->
+  @if (parameters.eventsOn) {
+    <span class="day-nav">
+      <button class="icon-btn"
+              aria-label="Previous day"
+              title="Previous day"
+              [disabled]="!canSwitchDay(-1)"
+              (click)="switchDay(-1)">
+        <svg class="i-left" [appIcon]="prevIcon" />
+      </button>
+      <button class="icon-btn"
+              aria-label="Next day"
+              title="Next day"
+              [disabled]="!canSwitchDay(1)"
+              (click)="switchDay(1)">
+        <svg class="i-right" [appIcon]="nextIcon" />
+      </button>
+    </span>
+  }
   <div>
     <h2>{{ utilService.getFormattedDate(parameters.date, 'dddd, D MMMM') }}</h2>
     <p class="sheet-sub">{{ events.length }} {{ events.length === 1 ? 'event' : 'events' }} · {{ parameters.date.getFullYear() }}</p>
   </div>
+  @if (parameters.onShowMap && features.isOn('route-map') && hasPlaces()) {
+    <button class="icon-btn"
+            aria-label="Map of this day"
+            title="Where to be"
+            (click)="parameters.onShowMap()">
+      <svg class="i-pin" [appIcon]="mapIcon"
+           size="0.875em" />
+    </button>
+  }
   @if (canPinDay()) {
     <button class="icon-btn pin"
             [class.pinned]="countdowns.isPinned(dayPinId)"

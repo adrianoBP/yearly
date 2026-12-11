@@ -58,12 +58,16 @@
                 [class.outside]="cell.outside"
                 [class.today]="cell.today"
                 [class.selected]="cell.selected"
+                [class.in-range]="cell.inRange"
+                [class.range-start]="cell.rangeStart"
+                [class.range-end]="cell.rangeEnd"
                 [disabled]="cell.disabled"
                 [attr.tabindex]="cell.key === focusKey ? 0 : -1"
                 [attr.aria-label]="cell.label"
                 [attr.aria-current]="cell.today ? 'date' : null"
                 [attr.aria-pressed]="cell.selected"
                 (keydown)="onDayKeydown($event)"
+                (mouseenter)="hover(cell.key)"
                 (click)="pick(cell.key)">{{ cell.day }}</button>
       }
     </div>
@@ -79,6 +83,9 @@
   }
 
   <footer>
+    @if (anchor) {
+      <span class="hint">Now pick the last day</span>
+    }
     <button type="button"
             class="btn btn-ghost"
             (click)="pickToday()">Today</button>

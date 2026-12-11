@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import moment from 'moment';
-import { DailyForecast, OpenMeteoDaily, toForecast, upcomingLocations } from '../features/weather';
+import { DailyForecast, OpenMeteoDaily, namesPlace, toForecast, upcomingLocations } from '../features/weather';
 import { Event } from '../interfaces/event.interface';
 import { IntegrationsService } from './integrations.service';
 
@@ -26,11 +26,13 @@ export class WeatherService {
     const query = location.trim();
     if (!query) return null;
     const url =
-      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&q=' + encodeURIComponent(query);
+      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=' + encodeURIComponent(query);
     // Places don't move: cache for a month, which also keeps us inside Nominatim's fair-use policy
-    const [result] = await this.integrations.fetchCached<
-      { lat: string; lon: string; address?: { country_code?: string } }[]
+    const results = await this.integrations.fetchCached<
+      { lat: string; lon: string; display_name?: string; address?: { country_code?: string } }[]
     >(url, `place:${query.toLowerCase()}`, 30 * DAY);
+    // Nominatim's best hit can be a namesake far away ("British Museum, London" gives a London Farm in Canada)
+    const result = results.find((r) => namesPlace(query, r.display_name ?? ''));
     if (result) return { lat: +result.lat, lon: +result.lon, country: (result.address?.country_code ?? '').toUpperCase() };
     // Nominatim wants exact names ("Nando's"); Photon, on the same OpenStreetMap data, forgives typos
     const photon = await this.integrations.fetchCached<{

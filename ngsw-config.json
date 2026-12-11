@@ -13,7 +13,8 @@
           "/index.html",
           "/manifest.webmanifest",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/*.mjs"
         ]
       }
     },
@@ -40,6 +41,17 @@
         "timeout": "5s",
         "maxAge": "30d",
         "maxSize": 500
+      }
+    },
+    {
+      "name": "map",
+      "urls": [
+        "https://tiles.openfreemap.org/**"
+      ],
+      "cacheConfig": {
+        "strategy": "performance",
+        "maxAge": "30d",
+        "maxSize": 3000
       }
     }
   ]

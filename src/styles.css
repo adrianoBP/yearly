@@ -44,6 +44,12 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* An open panel holds the page still: swipes inside it never scroll or bounce what's behind (phones) */
+html:has(app-window-container) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   font-family: var(--font);
   font-size: 15px;
@@ -303,6 +309,8 @@ input[type='checkbox'].switch:checked::before {
 .sheet-body {
   flex: 1;
   overflow-y: auto;
+  /* Reaching the end of the list doesn't carry on into the page */
+  overscroll-behavior: contain;
   /* Panels only scroll up and down; anything too wide is cut rather than scrolling the panel sideways */
   overflow-x: hidden;
 }

@@ -66,3 +66,12 @@ export function upcomingLocations(events: Event[], now: moment.Moment, days: num
     .sort((a, b) => a.startMoment.valueOf() - b.startMoment.valueOf());
   return [...new Set(upcoming.map((e) => e.location!.trim()))].slice(0, max);
 }
+
+const words = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Whether a found place carries the query's name (the part before the first comma), every word of it */
+export function namesPlace(query: string, displayName: string): boolean {
+  const found = new Set(words(displayName));
+  return words(query.split(',')[0]).every((w) => found.has(w));
+}

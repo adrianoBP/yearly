@@ -118,3 +118,19 @@
 .window.wide {
   width: min(46rem, calc(100% - 2rem));
 }
+
+/* The map takes the whole page */
+.window.full {
+  left: 1rem;
+  right: 1rem;
+  width: auto;
+}
+
+@media (max-width: 768px) {
+  /* .backdrop: as specific as the bottom-sheet rule above, which it overrides */
+  .backdrop .window.full {
+    min-height: calc(100dvh - var(--keyboard, 0px));
+    max-height: calc(100dvh - var(--keyboard, 0px));
+    border-radius: 0;
+  }
+}

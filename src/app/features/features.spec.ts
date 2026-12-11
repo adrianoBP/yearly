@@ -4,7 +4,7 @@ import { mergeSync } from '../services/sync';
 import { findFlight } from './flight';
 import { findBridges, holidaysFor } from './leave-planner';
 import { parseEventText } from './text-event';
-import { upcomingLocations, weatherWarnings } from './weather';
+import { namesPlace, upcomingLocations, weatherWarnings } from './weather';
 import { isTrip, tripNights, yearStats } from './year-review';
 import { parseAviationstack } from './flight-status';
 import { bufferVerdict, distanceKm, geohash, neighbours, routeSummary, routeTtlMs } from './travel';
@@ -12,6 +12,7 @@ import { footballCandidates, leaveBy, ticketmasterNearby } from './crowd';
 import { dateQuery, searchEvents } from './search';
 import { activePins, countdown } from './countdowns';
 import { buildAlerts, reminderAlerts } from './alerts';
+import { itinerary } from './itinerary';
 
 const ref = new Date(2026, 10, 25, 10); // Wed 25 Nov 2026
 
@@ -401,5 +402,37 @@ describe('reminderAlerts', () => {
   it('skips reminders already past or more than a week away', () => {
     expect(reminderAlerts([event([60], moment(ref).add(30, 'minutes'))], ref)).toEqual([]);
     expect(reminderAlerts([event([0], moment(ref).add(10, 'days'))], ref)).toEqual([]);
+  });
+});
+
+describe('itinerary', () => {
+  const at = (title: string, start: string, end: string, location = 'Somewhere') =>
+    ({ id: title, title, location, startMoment: moment(start), endMoment: moment(end) }) as Event;
+
+  it('keeps the events that touch the range, earliest first', () => {
+    const events = [
+      at('Dinner', '2026-12-12T19:00', '2026-12-12T21:00'),
+      at('Lunch', '2026-12-12T12:00', '2026-12-12T13:00'),
+      at('No place', '2026-12-12T09:00', '2026-12-12T10:00', ' '),
+      at('Next day', '2026-12-13T09:00', '2026-12-13T10:00'),
+      at('Trip', '2026-12-10', '2026-12-13'), // all day 10-12, ends at midnight
+      at('Before', '2026-12-11T09:00', '2026-12-11T10:00'),
+    ];
+    expect(itinerary(events, '2026-12-12', '2026-12-12').map((e) => e.title)).toEqual(['Trip', 'No place', 'Lunch', 'Dinner']);
+    expect(itinerary(events, '2026-12-12', '2026-12-13').map((e) => e.title)).toEqual(['Trip', 'No place', 'Lunch', 'Dinner', 'Next day']);
+  });
+});
+
+describe('namesPlace', () => {
+  it("rejects a namesake that doesn't carry the place's name", () => {
+    const farm = 'London Farm, 6511, Dyke Road, Gilmore, Richmond, British Columbia, V7E 2H8, Canada';
+    expect(namesPlace('British Museum, London', farm)).toBeFalse();
+    expect(namesPlace('British Museum, London', 'British Museum, Great Russell Street, London, WC1B 3DG')).toBeTrue();
+  });
+
+  it('ignores case, punctuation and accents', () => {
+    expect(namesPlace("nando's", "Nando's, Kings Way, Stevenage")).toBeTrue();
+    expect(namesPlace('Cafe Rouge', 'Café Rouge, High Street')).toBeTrue();
+    expect(namesPlace('6 Merchants Walk, Bath', '6, Merchants Walk, Bath, BA1 1AA')).toBeTrue();
   });
 });

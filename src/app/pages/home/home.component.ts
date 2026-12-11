@@ -53,6 +53,7 @@ export class HomeComponent {
   addEventIcon = lucide.CalendarPlus;
   leaveIcon = lucide.TreePalm;
   reviewIcon = lucide.ChartColumn;
+  mapIcon = lucide.MapPin;
   typeIcon = lucide.Keyboard;
   moreIcon = lucide.Ellipsis;
   searchIcon = lucide.Search;
@@ -456,6 +457,23 @@ export class HomeComponent {
     }
   }
 
+  /** Tracked for the year's refresh, which offline keeps what's on screen */
+  online = navigator.onLine;
+
+  @HostListener('window:online')
+  @HostListener('window:offline')
+  onConnectionChange() {
+    this.online = navigator.onLine;
+  }
+
+  /** Fetches the events again: the year on screen now, and its neighbours (used by search and the map) too */
+  refresh() {
+    // Offline a calendar missing from the service worker's copy would come back empty: keep what's shown
+    if (this.isLoading || !this.online) return;
+    for (const year of [...this.yearCache.keys()]) if (year !== this.year) this.yearCache.delete(year);
+    this.loadEventsIntoCalendars();
+  }
+
   changeYear(newYear: number): Promise<void> {
     const direction = newYear > this.year ? 'next' : newYear < this.year ? 'prev' : '';
     return withViewTransition(
@@ -534,6 +552,10 @@ export class HomeComponent {
       date,
       onEventUpdated: (updated) =>
         this.setEvents([...this.events.filter((event) => event.id !== updated.id), updated]),
+      // The panel can move to other days: follow the one it's on
+      onShowMap: () => this.openRouteMap(parameters.date, null),
+      // Days of the year on screen; eventsByDay is keyed without the year
+      eventsOn: (day) => (day.getFullYear() === this.year ? this.eventsByDay.get(dayKey(day)) ?? [] : null),
     };
     this.windowsService.openWindow(
       'list-events',
@@ -640,6 +662,7 @@ export class HomeComponent {
       ...(on('text-events') ? [{ label: 'Type a new event', icon: this.typeIcon, run: () => this.typeNewEvent() }] : []),
       ...(on('leave-planner') ? [{ label: 'Leave planner', icon: this.leaveIcon, run: () => this.openLeavePlanner() }] : []),
       ...(on('year-review') ? [{ label: 'Year in review', icon: this.reviewIcon, run: () => this.openYearReview() }] : []),
+      ...(on('route-map') ? [{ label: 'Where to be', icon: this.mapIcon, run: () => this.openRouteMap() }] : []),
       { label: 'Settings', icon: this.cogIcon, run: () => this.router.navigate(['/settings']) },
     ];
     const span = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : String(years[0] ?? this.year);
@@ -757,6 +780,14 @@ export class HomeComponent {
 
   openLeavePlanner() {
     this.windowsService.openWindow('leave-planner', { date: new Date(this.year, 0, 1) }, 'right');
+  }
+
+  /** shortcut: only the years loaded so far (as in search); days outside them show no events */
+  openRouteMap(date = new Date(), side: 'left' | 'right' | null = 'right') {
+    // An event over New Year is in both years' lists
+    const byId = new Map([...this.yearCache.values()].flat().map((e) => [e.id, e]));
+    byId.delete(TEMP_EVENT_ID);
+    this.windowsService.openWindow('route-map', { date, events: [...byId.values()] }, side);
   }
 
   openYearReview() {

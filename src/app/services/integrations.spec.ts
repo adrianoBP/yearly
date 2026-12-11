@@ -214,7 +214,7 @@ describe('WeatherService.geocode', () => {
     const integrations = {
       fetchCached: async (_url: string, key: string) => {
         asked.push(key);
-        if (key === 'place:so14 2as, uk') return [{ lat: '50.898', lon: '-1.407', address: { country_code: 'gb' } }];
+        if (key === 'place:so14 2as, uk') return [{ lat: '50.898', lon: '-1.407', display_name: 'Southampton, SO14 2AS, United Kingdom', address: { country_code: 'gb' } }];
         return key.startsWith('photon:') ? { features: [] } : [];
       },
     };

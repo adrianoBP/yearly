@@ -83,6 +83,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The year refreshes the events: plain text until hovered */
+.year-btn {
+  padding: 0 0.2rem;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.year-btn:hover:not(.offline) {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Offline it does nothing (keeps the saved events), so it doesn't look clickable */
+.year-btn.offline {
+  cursor: default;
+}
+
+.year-btn:active:not(.offline) {
+  transform: scale(0.96);
+}
+
 .actions {
   grid-column: 3;
   justify-self: end;

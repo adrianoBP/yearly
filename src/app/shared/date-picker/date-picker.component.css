@@ -20,8 +20,8 @@
   font-size: 0.88rem;
   text-align: left;
   white-space: nowrap;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
@@ -32,7 +32,7 @@
 }
 
 .date-field:hover:not(:disabled) {
-  border-color: var(--border);
+  border-color: var(--text-faint);
 }
 
 .date-field[aria-expanded='true'] {
@@ -44,6 +44,7 @@
 .date-field:disabled {
   opacity: 1;
   color: var(--text-muted);
+  background: var(--surface-2);
 }
 
 .chevron {
@@ -189,4 +190,34 @@ footer {
 footer .btn {
   height: 1.85rem;
   color: var(--primary);
+}
+
+/* A range reads as one band: square inside, rounded only at its ends and at the ends of each week's row */
+.d.in-range,
+.d.in-range:hover {
+  background: var(--primary-soft);
+  border-radius: 0;
+}
+
+.d.range-start,
+.d.in-range:nth-child(7n + 1) {
+  border-radius: 8px 0 0 8px;
+}
+
+.d.range-end,
+.d.in-range:nth-child(7n) {
+  border-radius: 0 8px 8px 0;
+}
+
+/* A range starting on a Sunday or ending on a Monday is alone in its row */
+.d.range-start:nth-child(7n),
+.d.range-end:nth-child(7n + 1) {
+  border-radius: 8px;
+}
+
+.hint {
+  align-self: center;
+  margin-right: auto;
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }

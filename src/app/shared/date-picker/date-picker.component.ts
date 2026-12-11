@@ -26,11 +26,16 @@ interface DayCell {
   outside: boolean;
   today: boolean;
   selected: boolean;
+  /** Between the ends of a range, or one of its ends */
+  inRange: boolean;
+  rangeStart: boolean;
+  rangeEnd: boolean;
   disabled: boolean;
 }
 
 const fullDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const fieldDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const rangeStart = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const monthYear = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short' });
 
@@ -61,6 +66,14 @@ export class DatePickerComponent {
   /** 'field' shows the date like a form field; 'icon' is a calendar icon button */
   @Input() variant: 'field' | 'icon' = 'field';
   @Output() valueChange = new EventEmitter<string>();
+  /** Range mode: value is the first day, rangeEnd the last; picks two days and emits rangeChange instead */
+  @Input() rangeEnd: string | null = null;
+  @Input() range = false;
+  @Output() rangeChange = new EventEmitter<{ from: string; to: string }>();
+  /** First day picked of a range, while waiting for the last */
+  anchor: string | null = null;
+  /** Day under the pointer while picking the last day: the range follows it */
+  private hoverKey: string | null = null;
 
   @ViewChild('trigger', { static: true }) trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('popover', { static: true }) popover!: ElementRef<HTMLElement>;
@@ -81,8 +94,11 @@ export class DatePickerComponent {
 
   constructor(private cdr: ChangeDetectorRef) {}
 
+
   get displayValue(): string {
     const date = fromDateKey(this.value);
+    const end = this.range ? fromDateKey(this.rangeEnd) : null;
+    if (date && end && this.rangeEnd !== this.value) return `${rangeStart.format(date)} – ${fieldDate.format(end)}`;
     return date ? fieldDate.format(date) : 'Select date';
   }
 
@@ -100,6 +116,7 @@ export class DatePickerComponent {
   }
 
   private open() {
+    this.anchor = null;
     this.focusDate = fromDateKey(this.value) ?? fromDateKey(this.startAt) ?? new Date();
     this.mode = 'days';
     this.buildCells();
@@ -123,19 +140,44 @@ export class DatePickerComponent {
 
   onToggle() {
     this.isOpen = this.popover.nativeElement.matches(':popover-open');
+    // Closed after picking only the first day: that day alone
+    if (!this.isOpen && this.anchor) this.emitRange(this.anchor, this.anchor);
     // Closed by Escape or a click outside: give focus back to the button if it was inside
     if (!this.isOpen && (document.activeElement === document.body || this.popover.nativeElement.contains(document.activeElement)))
       this.trigger.nativeElement.focus({ preventScroll: true });
   }
 
   pick(key: string) {
+    if (this.range && (!this.anchor || key < this.anchor)) {
+      this.anchor = key;
+      this.hoverKey = null;
+      this.buildCells();
+      return;
+    }
+    if (this.range) return this.emitRange(this.anchor!, key);
     this.popover.nativeElement.hidePopover();
     this.trigger.nativeElement.focus({ preventScroll: true });
     // Emit last so the parent can move focus elsewhere (Go to date focuses the day)
     this.valueChange.emit(key);
   }
 
+  private emitRange(from: string, to: string) {
+    this.anchor = null;
+    this.hoverKey = null;
+    if (this.isOpen) this.popover.nativeElement.hidePopover();
+    this.trigger.nativeElement.focus({ preventScroll: true });
+    this.rangeChange.emit({ from, to });
+  }
+
+  /** While picking the last day, shade the days up to the one under the pointer */
+  hover(key: string) {
+    if (!this.anchor || key === this.hoverKey) return;
+    this.hoverKey = key;
+    this.buildCells();
+  }
+
   pickToday() {
+    if (this.range) return this.emitRange(toDateKey(new Date()), toDateKey(new Date()));
     this.pick(toDateKey(new Date()));
   }
 
@@ -181,6 +223,8 @@ export class DatePickerComponent {
     const offset = (first.getDay() + 6) % 7; // weeks start on Monday
     const todayKey = toDateKey(new Date());
     const min = fromDateKey(this.min);
+    const pending = this.anchor && this.hoverKey && this.hoverKey > this.anchor ? this.hoverKey : this.anchor;
+    const [from, to] = this.anchor ? [this.anchor, pending] : [this.value, this.range ? this.rangeEnd ?? this.value : this.value];
 
     this.cells = Array.from({ length: 42 }, (_, i) => {
       const date = new Date(first.getFullYear(), first.getMonth(), 1 - offset + i);
@@ -191,7 +235,10 @@ export class DatePickerComponent {
         label: fullDate.format(date),
         outside: date.getMonth() !== focus.getMonth(),
         today: key === todayKey,
-        selected: key === this.value,
+        selected: key === from || key === to,
+        inRange: !!from && !!to && key > from && key < to,
+        rangeStart: !!to && key === from && to > from,
+        rangeEnd: !!from && key === to && to > from,
         disabled: !!min && date < min,
       };
     });

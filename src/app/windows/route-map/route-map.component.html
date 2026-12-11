@@ -1,0 +1,66 @@
+<header class="sheet-header">
+  <div>
+    <h2>Where to be</h2>
+    <p class="sheet-sub">{{ dayRange() }}</p>
+  </div>
+  <button class="icon-btn"
+          aria-label="Close"
+          (click)="windowsService.back()">
+    <svg class="i-jelly" [appIcon]="closeIcon" />
+  </button>
+</header>
+
+<div class="sheet-body route">
+  <div class="map-area">
+    <div #map class="map"></div>
+    <p class="credit">
+      © <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
+      © <a href="https://www.openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>
+      © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+    </p>
+  </div>
+
+  <div class="side">
+    <app-date-picker label="Days"
+                     [range]="true"
+                     [value]="from"
+                     [rangeEnd]="to"
+                     (rangeChange)="setRange($event)" />
+
+    <ol class="stops stagger">
+      @for (stop of stops; track stop.event.id) {
+        <li>
+          <button type="button"
+                  [disabled]="!stop.at"
+                  (click)="focus(stop)">
+            <span class="number"
+                  [class.none]="!stop.n">{{ stop.n }}</span>
+            <span class="details">
+              <span class="when">{{ stop.when }}</span>
+              <span class="title">{{ stop.event.title }}</span>
+              @if (stop.n) {
+                <span class="place muted">
+                  {{ stop.event.location }}
+                  @if (stop.at === null) { · finding… }
+                  @if (stop.at === undefined) { · not found on the map }
+                </span>
+              }
+            </span>
+          </button>
+          @if (stop.n) {
+            <a class="icon-btn"
+               [href]="mapsUrl(stop.event.location!)"
+               target="_blank"
+               rel="noopener noreferrer"
+               title="Open in Google Maps"
+               [attr.aria-label]="'Open ' + stop.event.title + ' in Google Maps'">
+              <svg class="i-drop" [appIcon]="mapIcon" />
+            </a>
+          }
+        </li>
+      } @empty {
+        <p class="muted">No events on these days.</p>
+      }
+    </ol>
+  </div>
+</div>

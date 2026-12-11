@@ -27,7 +27,14 @@
       </button>
     </div>
     <h1 class="year"
-        aria-live="polite">{{ year }}</h1>
+        aria-live="polite">
+      <button type="button"
+              class="year-btn"
+              [class.offline]="!online"
+              [title]="online ? 'Refresh events' : 'Offline: showing your saved events'"
+              [attr.aria-label]="year + (online ? ', refresh events' : ', offline: showing your saved events')"
+              (click)="refresh()">{{ year }}</button>
+    </h1>
     <app-date-picker variant="icon"
                      label="Go to date"
                      [startAt]="year === currentYear ? null : year + '-01-01'"
@@ -118,6 +125,13 @@
                 (click)="moreMenu.hidePopover(); openYearReview()">
           <svg class="i-grow" [appIcon]="reviewIcon" />
           Year in review
+        </button>
+      }
+      @if (features.isOn('route-map')) {
+        <button role="menuitem"
+                (click)="moreMenu.hidePopover(); openRouteMap()">
+          <svg class="i-pin" [appIcon]="mapIcon" />
+          Where to be
         </button>
       }
       <hr>

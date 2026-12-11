@@ -19,6 +19,10 @@ export interface EventsListParameters extends WindowParameters {
   events: Event[];
   /** Called as soon as an edited event is saved, so the calendar updates without another Save */
   onEventUpdated?: (event: Event) => void;
+  /** Opens the map of where to be on this day */
+  onShowMap?: () => void;
+  /** Another day's events, for the previous/next arrows; null when that day isn't loaded (another year) */
+  eventsOn?: (date: Date) => Event[] | null;
 }
 
 @Component({
@@ -32,6 +36,9 @@ export class EventsListComponent {
   closeIcon = lucide.X;
   lockIcon = lucide.Lock;
   pinIcon = lucide.Pin;
+  mapIcon = lucide.MapPin;
+  prevIcon = lucide.ChevronLeft;
+  nextIcon = lucide.ChevronRight;
   dayPinId = '';
 
   // Properties
@@ -52,13 +59,40 @@ export class EventsListComponent {
     public features: FeaturesService
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as EventsListParameters;
-    this.dayPinId = dayPinId(this.parameters.date);
+  }
+
+  hasPlaces() {
+    return this.events.some((e) => !!e.location?.trim());
   }
 
   async ngOnInit(): Promise<void> {
+    this.showDay();
+    this.availableCalendars = await this.calendarService.getCalendars();
+  }
+
+  private showDay() {
+    this.dayPinId = dayPinId(this.parameters.date);
     this.events = this.parameters.events.map(this.eventToDisplayEvent.bind(this));
     this.sortEvents();
-    this.availableCalendars = await this.calendarService.getCalendars();
+  }
+
+  private dayAfter(days: number): Date {
+    const d = this.parameters.date;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
+  }
+
+  canSwitchDay(days: number): boolean {
+    return !!this.parameters.eventsOn?.(this.dayAfter(days));
+  }
+
+  /** Moves the panel a day back or forward; events marked for deletion stay marked */
+  switchDay(days: number) {
+    const date = this.dayAfter(days);
+    const events = this.parameters.eventsOn?.(date);
+    if (!events) return;
+    this.parameters.date = date;
+    this.parameters.events = events.filter((e) => !this.eventsToDelete.some((d) => d.id === e.id));
+    this.showDay();
   }
 
   sortEvents(): void {

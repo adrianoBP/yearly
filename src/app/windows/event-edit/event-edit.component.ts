@@ -1,4 +1,5 @@
 
+import { mapsUrl } from '../../features/itinerary';
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
@@ -313,7 +314,7 @@ export class EventEditComponent {
   /** Who organised the event, when it was someone else (group calendars only have an id) */
   /** Google Maps' universal link: the Maps app on phones, the website elsewhere */
   mapsUrl(location: string): string {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.trim())}`;
+    return mapsUrl(location);
   }
 
   get organiser(): string | null {

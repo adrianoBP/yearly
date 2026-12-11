@@ -7,6 +7,7 @@
          role="dialog"
          aria-modal="true"
          [class.wide]="window.type === 'year-review'"
+         [class.full]="window.type === 'route-map'"
          [style.view-transition-name]="$last ? 'panel' : null"
          (click)="$event.stopPropagation()">
       @if (window.type === 'list-events') {
@@ -17,6 +18,9 @@
       }
       @if (window.type === 'leave-planner') {
         <app-leave-planner />
+      }
+      @if (window.type === 'route-map') {
+        <app-route-map />
       }
       @if (window.type === 'year-review') {
         <app-year-review />

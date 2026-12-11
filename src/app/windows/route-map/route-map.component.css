@@ -1,0 +1,147 @@
+/* Map beside the list on wide screens; above it on phones */
+.route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  grid-template-rows: minmax(0, 1fr);
+  /* The list scrolls on its own beside the map */
+  overflow: hidden;
+  gap: 1rem;
+  padding: 0.25rem 1rem 1rem;
+  font-size: 0.88rem;
+}
+
+.map-area {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-height: 0;
+}
+
+.map {
+  flex: 1;
+  min-height: 16rem;
+  /* Every drag on the map moves the map, never the page (MapLibre's stylesheet says so too, once loaded) */
+  touch-action: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.credit {
+  font-size: 0.68rem;
+  color: var(--text-faint);
+}
+
+.credit a {
+  color: inherit;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+@media (max-width: 768px) {
+  .route {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 55dvh auto;
+    overflow-y: auto;
+  }
+
+  .side {
+    overflow: visible;
+  }
+}
+
+.stops {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  list-style: none;
+}
+
+.stops button {
+  display: flex;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.stops button:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--border-subtle);
+}
+
+/* Not on the map (no place, or not found): nothing to zoom to, but still a normal entry */
+.stops button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.when {
+  font-weight: 600;
+}
+
+/* MapLibre draws popups outside Angular's view encapsulation */
+:host ::ng-deep .stop-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #222;
+}
+
+:host ::ng-deep .stop-popup a {
+  margin-top: 0.3rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.stops li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.stops li > button {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Events without a place: in the list, not on the map */
+.number.none {
+  background: var(--surface-2);
+}

@@ -98,6 +98,7 @@ export const FEATURES: Feature[] = [
   { id: 'weather', name: 'Weather warnings', description: 'Forecast warnings for events with a location.', keys: [], available: true },
   { id: 'leave-planner', name: 'Leave planner', description: 'Bank holidays and the best days to take off.', keys: [], available: true },
   { id: 'year-review', name: 'Year in review', description: 'Charts of your year: busy days, months, places and more.', keys: [], available: true },
+  { id: 'route-map', name: 'Where to be', description: 'A map of where your events are on the days you pick.', keys: [], available: true },
   {
     id: 'travel-buffers',
     name: 'Travel buffers',
