@@ -341,13 +341,16 @@ input[type='checkbox'].switch:checked::before {
   white-space: nowrap;
 }
 
-::-webkit-scrollbar {
-  width: 0.5rem;
-}
+/* A slim scrollbar for mice only: touch screens keep their own thin one that fades out, as the page's own scroll has on phones */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 0.5rem;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: #d0d5dd;
-  border-radius: 999px;
+  ::-webkit-scrollbar-thumb {
+    background: #d0d5dd;
+    border-radius: 999px;
+  }
 }
 
 /* -- VIEW TRANSITIONS (see view-transition.ts) -- */
