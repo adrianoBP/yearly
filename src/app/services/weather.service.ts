@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import moment from 'moment';
-import { DailyForecast, OpenMeteoDaily, namesPlace, toForecast, upcomingLocations, withoutRepeatedStreet } from '../features/weather';
+import { DailyForecast, OpenMeteoDaily, namesPlace, toForecast, upcomingLocations, withoutRepeatedStreet, withoutStreetAddress } from '../features/weather';
 import { Event } from '../interfaces/event.interface';
 import { IntegrationsService } from './integrations.service';
 
@@ -25,15 +25,13 @@ export class WeatherService {
   async geocode(location: string): Promise<Place | null> {
     const query = withoutRepeatedStreet(location.trim());
     if (!query) return null;
-    const url =
-      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=' + encodeURIComponent(query);
-    // Places don't move: cache for a month, which also keeps us inside Nominatim's fair-use policy
-    const results = await this.integrations.fetchCached<
-      { lat: string; lon: string; display_name?: string; address?: { country_code?: string } }[]
-    >(url, `place:${query.toLowerCase()}`, 30 * DAY);
-    // Nominatim's best hit can be a namesake far away ("British Museum, London" gives a London Farm in Canada)
-    const result = results.find((r) => namesPlace(query, r.display_name ?? ''));
-    if (result) return { lat: +result.lat, lon: +result.lon, country: (result.address?.country_code ?? '').toUpperCase() };
+    const found = await this.search(query);
+    if (found) return found;
+    // A place's name with its street address, which Nominatim can't find together: the name alone, before Photon,
+    // which matches such an address to a namesake street across town ("142 High St, Edinburgh" in Portobello)
+    const named = withoutStreetAddress(query);
+    const place = named && (await this.search(named));
+    if (place) return place;
     // Nominatim wants exact names ("Nando's"); Photon, on the same OpenStreetMap data, forgives typos
     const photon = await this.integrations.fetchCached<{
       features: { geometry: { coordinates: [number, number] }; properties: { countrycode?: string } }[];
@@ -47,6 +45,19 @@ export class WeatherService {
     }
     const [lon, lat] = feature.geometry.coordinates;
     return { lat, lon, country: (feature.properties.countrycode ?? '').toUpperCase() };
+  }
+
+  /** OpenStreetMap's place search, keeping only a hit that carries the query's name */
+  private async search(query: string): Promise<Place | null> {
+    const url =
+      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=' + encodeURIComponent(query);
+    // Places don't move: cache for a month, which also keeps us inside Nominatim's fair-use policy
+    const results = await this.integrations.fetchCached<
+      { lat: string; lon: string; display_name?: string; address?: { country_code?: string } }[]
+    >(url, `place:${query.toLowerCase()}`, 30 * DAY);
+    // Nominatim's best hit can be a namesake far away ("British Museum, London" gives a London Farm in Canada)
+    const result = results.find((r) => namesPlace(query, r.display_name ?? ''));
+    return result ? { lat: +result.lat, lon: +result.lon, country: (result.address?.country_code ?? '').toUpperCase() } : null;
   }
 
   /** Daily forecast for the part of [start, end) that's within reach; null when none of it is */

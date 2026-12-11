@@ -4,7 +4,7 @@ import { mergeSync } from '../services/sync';
 import { findFlight } from './flight';
 import { findBridges, holidaysFor } from './leave-planner';
 import { parseEventText } from './text-event';
-import { namesPlace, upcomingLocations, weatherWarnings, withoutRepeatedStreet } from './weather';
+import { namesPlace, upcomingLocations, weatherWarnings, withoutRepeatedStreet, withoutStreetAddress } from './weather';
 import { isTrip, tripNights, yearStats } from './year-review';
 import { parseAviationstack } from './flight-status';
 import { bufferVerdict, decodePolyline, distanceKm, geohash, neighbours, routeSummary, routeTtlMs, transitRoute, travelTime, directionsUrl } from './travel';
@@ -430,6 +430,20 @@ describe('itinerary', () => {
     ];
     expect(itinerary(events, '2026-12-12', '2026-12-12').map((e) => e.title)).toEqual(['Trip', 'No place', 'Lunch', 'Dinner']);
     expect(itinerary(events, '2026-12-12', '2026-12-13').map((e) => e.title)).toEqual(['Trip', 'No place', 'Lunch', 'Dinner', 'Next day']);
+  });
+});
+
+describe('withoutStreetAddress', () => {
+  it("drops a named place's street address", () => {
+    expect(withoutStreetAddress('New Assembly Close, 142 High Street')).toBe('New Assembly Close');
+    expect(withoutStreetAddress('New Assembly Close, 142 High St, Edinburgh, UK')).toBe('New Assembly Close, Edinburgh, UK');
+    expect(withoutStreetAddress('The Dome, 14A George St, Edinburgh')).toBe('The Dome, Edinburgh');
+  });
+
+  it('leaves places with no address after their name', () => {
+    expect(withoutStreetAddress('142 High Street, Edinburgh')).toBeNull();
+    expect(withoutStreetAddress('British Museum, London')).toBeNull();
+    expect(withoutStreetAddress('Calton Hill, Edinburgh EH7 5AA')).toBeNull();
   });
 });
 

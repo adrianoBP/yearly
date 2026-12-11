@@ -76,6 +76,16 @@ export function namesPlace(query: string, displayName: string): boolean {
   return words(query.split(',')[0]).every((w) => found.has(w));
 }
 
+/**
+ * A named place followed by its street address ("New Assembly Close, 142 High Street, Edinburgh"), which the place
+ * search can't find as a whole: the name and the rest without the address; null when there's no such address
+ */
+export function withoutStreetAddress(location: string): string | null {
+  const parts = location.split(',').map((p) => p.trim());
+  const address = parts.findIndex((p, i) => i > 0 && /^\d+[a-z]?\s+\p{L}/iu.test(p));
+  return address > 0 ? parts.filter((_, i) => i !== address).join(', ') : null;
+}
+
 /** Google Maps repeats a street in short form ("Circus Lane, Circus Ln, Edinburgh, UK"), which the place search can't find: drops the repeat */
 export function withoutRepeatedStreet(location: string): string {
   const parts = location.split(',').map((p) => p.trim());
