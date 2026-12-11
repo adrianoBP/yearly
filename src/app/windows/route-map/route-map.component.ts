@@ -7,7 +7,6 @@ import { findFlight } from '../../features/flight';
 import { itinerary, mapsUrl } from '../../features/itinerary';
 import { directionsUrl, LonLat, Route, TransitPlan, TravelMode, transitRoute, travelTime } from '../../features/travel';
 import { Event } from '../../interfaces/event.interface';
-import { DayRoutes } from '../../services/sync';
 import { SyncService } from '../../services/sync.service';
 import { WeatherService } from '../../services/weather.service';
 import { DatePickerComponent, toDateKey } from '../../shared/date-picker/date-picker.component';
@@ -21,6 +20,8 @@ export interface RouteMapParameters extends WindowParameters {
 
 interface Stop {
   event: Event;
+  /** The day it's on in the view (the first day for one that started earlier), whose route choices its leg follows */
+  day: string;
   when: string;
   /** Its pin's number; events without a place are only in the list */
   n?: number;
@@ -152,8 +153,8 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     { id: 'transit', label: 'Transit', icon: lucide.TramFront },
     { id: 'car', label: 'Car', icon: lucide.Car },
   ];
-  /** The day's way of travelling, for every leg not picked on its own */
-  mode: TravelMode = 'line';
+  /** Each day's way of travelling, for every leg not picked on its own */
+  private dayModes: Record<string, TravelMode> = {};
   /** Looking up the paths between pins */
   routing = false;
   mapsUrl = mapsUrl;
@@ -184,8 +185,8 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private routeRun = 0;
   /** The pin lit up from the list */
   private hoveredPin?: number;
-  /** When the day's shown route choices were saved, here or on another device */
-  private choicesAt?: number;
+  /** When each day's shown route choices were saved, here or on another device */
+  private choicesAt: Record<string, number> = {};
   private synced: Subscription;
 
   constructor(
@@ -195,12 +196,11 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     private ngZone: NgZone
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as RouteMapParameters;
-    // Choices for this day arriving from another device while the map is open replace the ones shown, if newer
+    // Choices for these days arriving from another device while the map is open replace the ones shown, if newer
     this.synced = this.sync.routesSynced.subscribe(() => {
-      const saved = this.from === this.to ? this.sync.routesFor(this.from) : undefined;
-      if (!saved || saved.at <= (this.choicesAt ?? 0)) return;
-      this.applyChoices(saved);
-      if (!this.finding()) this.findPaths();
+      const newer = this.days().filter((day) => (this.sync.routesFor(day)?.at ?? 0) > (this.choicesAt[day] ?? 0));
+      newer.forEach((day) => this.applyChoices(day));
+      if (newer.length && !this.finding()) this.findPaths();
     });
     this.from = this.to = toDateKey(this.parameters.date);
   }
@@ -342,20 +342,21 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     this.framed = false;
     this.popup?.remove();
     let pin = 0;
-    // The day's route choices as last saved here or on another device; straight lines until something is picked
-    const saved = oneDay ? this.sync.routesFor(this.from) : undefined;
-    this.mode = saved?.mode ?? 'line';
-    this.choicesAt = saved?.at;
     this.stops = itinerary(this.parameters.events, this.from, this.to).map((event) => {
       const placed = !!event.location?.trim();
+      const start = toDateKey(event.startMoment.toDate());
       return {
         event,
+        day: start < this.from ? this.from : start,
         when: this.when(event, oneDay),
         n: placed ? ++pin : undefined,
         at: placed ? null : undefined,
-        mode: saved?.legs[event.id],
       };
     });
+    // Each day's route choices as last saved here or on another device; straight lines until something is picked
+    this.dayModes = {};
+    this.choicesAt = {};
+    this.days().forEach((day) => this.applyChoices(day));
     this.draw();
 
     // One at a time: OpenStreetMap's geocoder asks for no more than a request a second (lookups are cached)
@@ -370,24 +371,28 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
   /** Every leg the same way */
   setMode(mode: TravelMode) {
-    this.mode = mode;
+    this.dayModes[this.from] = mode;
     this.stops.forEach((s) => (s.mode = undefined));
-    this.saveRoutes();
+    this.saveRoutes(this.from);
     if (!this.finding()) this.findPaths();
   }
 
   /** One leg its own way, e.g. a walk between two train rides */
   setLegMode(stop: Stop, mode: TravelMode) {
     stop.mode = mode;
-    this.saveRoutes();
+    this.saveRoutes(stop.day);
     if (!this.finding()) this.findPaths();
   }
 
-  /** Kept for the day, and synced to the user's other devices */
-  private saveRoutes() {
-    const legs = Object.fromEntries(this.stops.flatMap((s) => (s.mode ? [[s.event.id, s.mode]] : [])));
-    this.sync.saveRoutes(this.from, { mode: this.mode, legs });
-    this.choicesAt = this.sync.routesFor(this.from)?.at;
+  /** Kept for the day, and synced to the user's other devices; legs of the day not in view (e.g. of an event started the day before) are kept */
+  private saveRoutes(day: string) {
+    const legs = { ...this.sync.routesFor(day)?.legs };
+    for (const s of this.stops.filter((s) => s.day === day)) {
+      if (s.mode) legs[s.event.id] = s.mode;
+      else delete legs[s.event.id];
+    }
+    this.sync.saveRoutes(day, { mode: this.dayModes[day] ?? 'line', legs });
+    this.choicesAt[day] = this.sync.routesFor(day)!.at;
   }
 
   /** Whether this day's route choices have reached the user's other devices; null for several days or nothing picked */
@@ -399,10 +404,16 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     return this.sync.error;
   }
 
-  private applyChoices(saved: DayRoutes) {
-    this.mode = saved.mode;
-    this.stops.forEach((s) => (s.mode = saved.legs[s.event.id]));
-    this.choicesAt = saved.at;
+  /** The days that have stops in view */
+  private days() {
+    return [...new Set(this.stops.map((s) => s.day))];
+  }
+
+  private applyChoices(day: string) {
+    const saved = this.sync.routesFor(day);
+    this.dayModes[day] = saved?.mode ?? 'line';
+    this.stops.filter((s) => s.day === day).forEach((s) => (s.mode = saved?.legs[s.event.id]));
+    if (saved) this.choicesAt[day] = saved.at;
   }
 
   /** Opens the shared leg menu under this leg's button */
@@ -441,18 +452,23 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   }
 
   legMode(stop: Stop) {
-    return stop.mode ?? this.mode;
+    return stop.mode ?? this.dayModes[stop.day] ?? 'line';
   }
 
   /** A day button is on when every leg goes that way; with legs picked differently none is */
   isDayMode(mode: TravelMode) {
     const legs = this.stops.filter((s) => this.hasLeg(s));
-    return legs.length ? legs.every((s) => this.legMode(s) === mode) : this.mode === mode;
+    return legs.length ? legs.every((s) => this.legMode(s) === mode) : (this.dayModes[this.from] ?? 'line') === mode;
   }
 
-  /** A pin with a pin before it on the map */
+  /**
+   * A pin with a pin before it on its own day, as that day alone would show it: the pin before's event still runs then
+   * (a hotel from the night before). A night's jump between two days stays a straight line.
+   */
   hasLeg(stop: Stop) {
-    return !!stop.at && this.stops.find((s) => s.at) !== stop;
+    const placed = this.stops.filter((s) => s.at);
+    const before = placed[placed.indexOf(stop) - 1];
+    return !!stop.at && !!before && before.event.endMoment.isAfter(moment(stop.day));
   }
 
   /** Google Maps directions for the leg that ends at this stop */
@@ -463,14 +479,13 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Paths between consecutive pins of a single day, one at a time so the free routers aren't flooded.
+   * Paths between consecutive pins of each day, one at a time so the free routers aren't flooded.
    * A leg keeps its old line until its new one arrives; paths already found come back at once from memory.
    */
   private async findPaths() {
     const run = ++this.routeRun;
     const placed = this.stops.filter((s) => s.at);
-    const oneDay = this.from === this.to;
-    const modes = placed.map((s) => (oneDay ? this.legMode(s) : 'line'));
+    const modes = placed.map((s) => (this.hasLeg(s) ? this.legMode(s) : 'line'));
     placed.forEach((s, i) => (s.loading = i > 0 && modes[i] !== 'line'));
     this.routing = placed.some((s) => s.loading);
     this.drawPaths();

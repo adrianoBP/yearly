@@ -86,7 +86,7 @@
 
     <ol class="stops stagger">
       @for (stop of stops; track stop.event.id) {
-        @if (from === to && hasLeg(stop)) {
+        @if (hasLeg(stop)) {
           <li class="leg">
             <button type="button"
                     class="leg-btn"
