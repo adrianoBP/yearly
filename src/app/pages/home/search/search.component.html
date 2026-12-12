@@ -15,6 +15,7 @@
              [attr.aria-activedescendant]="results.length ? 'search-' + active : null"
              placeholder="Search events, dates or tools"
              autocomplete="off"
+             data-bwignore
              autofocus
              [value]="query"
              (input)="query = $any($event.target).value; update()"

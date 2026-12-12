@@ -494,7 +494,7 @@ input[type='checkbox'].switch:checked::before {
 
 /* -- ICON MOTION --
    Lucide icons are drawn from separate strokes, so on hover an icon moves its parts the way its
-   meaning suggests: the trash lid lifts, chart bars rise one by one, the log-out arrow leaves
+   meaning suggests: the trash lid opens, chart bars rise one by one, the log-out arrow leaves
    through the door, the dots hop, palm fronds sway. Mark an icon with one i-* class; unmarked
    icons in buttons get a small wiggle, and i-still (no rule of its own) keeps an icon still. Part rules live here because IconComponent adds the strokes
    at runtime, out of reach of encapsulated component styles.
@@ -514,21 +514,40 @@ svg.lucide {
   & svg.i-right { --dx: 4px; animation: icon-nudge 0.45s var(--spring); }
   & svg.i-jelly { animation: icon-jelly 0.55s ease-in-out; }
   & svg.i-gear { animation: icon-gear 0.6s var(--spring); }
-  & svg.i-search { animation: icon-scan 0.7s ease-in-out; }
+  & svg.i-search { animation: icon-scan 0.4s ease-in-out; }
 
   /* Parts */
   & svg.i-out > :nth-child(-n + 2) { animation: icon-out 0.6s ease-in-out; }
   & svg.i-pop > :nth-child(-n + 2) { --dx: 6px; --dy: -6px; animation: icon-nudge 0.5s var(--spring); }
-  & svg.i-lid > :nth-child(n + 4) { transform-origin: 3px 6px; animation: icon-lid 0.6s var(--spring); }
   & svg.i-grow > :nth-child(n + 2) { transform-origin: 0 17px; animation: icon-grow 0.6s var(--spring) var(--d, 0s) backwards; }
   & svg.i-press > :not(rect) { --dy: 4px; animation: icon-nudge 0.35s ease-in-out var(--d, 0s); }
   & svg.i-dots > * { --dy: -8px; animation: icon-nudge 0.45s ease-in-out var(--d, 0s); }
   & svg.i-chat > * { --dy: -5px; animation: icon-nudge 0.45s ease-in-out var(--d, 0s); }
   & svg.i-plus > :is(:nth-child(1), :nth-child(3)) { stroke-dasharray: 6; animation: icon-draw 0.3s ease-out var(--d, 0s) backwards; }
   & svg.i-swing > :nth-child(-n + 3) { transform-origin: 12px 9px; animation: icon-swing 0.7s ease-in-out; }
-  & svg.i-drop > :is(:nth-child(1), :nth-child(3)) { animation: icon-drop 0.6s ease-out; }
-  & svg.i-pin > :nth-child(2) { --dy: 4px; animation: icon-nudge 0.35s ease-in-out; }
   & svg.i-days > :nth-child(n + 5) { animation: icon-blink 0.5s ease-in-out var(--d, 0s); }
+}
+
+/* Held states: kept while hovered, eased back on leave. Only where the pointer can hover,
+   so a tap on a touch screen doesn't leave one stuck */
+svg.i-lid > :nth-child(n + 4) { transform-origin: 3px 6px; }
+svg:is(.i-lid, .i-spread, .i-squeeze, .i-drop) > *,
+svg.i-pin { transition: transform 0.25s var(--spring); }
+
+@media (hover: hover) {
+  :is(button, a, label):hover:not(:disabled) {
+    /* Lid open, hinged on its left edge */
+    & svg.i-lid > :nth-child(n + 4) { transform: translateY(-3px) rotate(-20deg); }
+    /* Chevrons apart to expand, together to contract */
+    & svg.i-spread > :first-child,
+    & svg.i-squeeze > :last-child { transform: translateY(2px); }
+    & svg.i-spread > :last-child,
+    & svg.i-squeeze > :first-child { transform: translateY(-2px); }
+    /* Pin and its dot lifted off the map */
+    & svg.i-drop > :is(:nth-child(1), :nth-child(3)) { transform: translateY(-3px); }
+    /* A lone pin lifts as a whole */
+    & svg.i-pin { transform: translateY(-2px); }
+  }
 }
 
 /* Chart bars, shortest first */
@@ -587,11 +606,6 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
 @keyframes icon-out {
   45% { opacity: 0; transform: translateX(10px); }
   46% { opacity: 0; transform: translateX(-8px); }
-}
-
-/* Lid lifts off its left edge */
-@keyframes icon-lid {
-  40% { transform: translateY(-5px) rotate(-24deg); }
 }
 
 @keyframes icon-grow {

@@ -30,7 +30,9 @@
           [attr.aria-label]="fullDay ? 'Fit the day' : 'Show the whole day'"
           [title]="fullDay ? 'Fit the day' : 'Show the whole day'"
           (click)="toggleFullDay()">
-    <svg [appIcon]="fullDay ? foldIcon : expandIcon"
+    <svg [class.i-squeeze]="fullDay"
+         [class.i-spread]="!fullDay"
+         [appIcon]="fullDay ? foldIcon : expandIcon"
          size="0.875em" />
   </button>
   @if (parameters.onShowMap && features.isOn('route-map')) {
@@ -177,6 +179,7 @@
                      placeholder="Title"
                      aria-label="Event title"
                      autocomplete="off"
+                     data-bwignore
                      spellcheck="false"
                      (input)="editTitle = $any($event.target).value"
                      (keydown.enter)="$any($event.target).blur()"

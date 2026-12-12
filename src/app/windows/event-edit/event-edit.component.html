@@ -16,6 +16,7 @@
              placeholder="Type it: dinner Friday 8pm at Rosie's"
              aria-label="Describe the event in words"
              autocomplete="off"
+             data-bwignore
              [(ngModel)]="quickText"
              [ngModelOptions]="{ standalone: true }"
              (keydown.enter)="$event.preventDefault(); applyQuickAdd()">
@@ -40,6 +41,7 @@
            placeholder="Add title"
            aria-label="Title"
            autocomplete="off"
+           data-bwignore
            [(ngModel)]="parameters.event.title"
            [disabled]="!parameters.event.canEdit">
   </div>
@@ -166,6 +168,7 @@
              placeholder="Add location"
              aria-label="Location"
              autocomplete="off"
+             data-bwignore
              [(ngModel)]="parameters.event.location"
              [disabled]="!parameters.event.canEdit">
       @if (parameters.event.location?.trim()) {

@@ -118,8 +118,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
   trashIcon = lucide.Trash2;
   checkIcon = lucide.Check;
   undoIcon = lucide.Undo2;
-  expandIcon = lucide.UnfoldVertical;
-  foldIcon = lucide.FoldVertical;
+  expandIcon = lucide.ChevronsUpDown;
+  foldIcon = lucide.ChevronsDownUp;
   dayPinId = '';
   hours = Array.from({ length: 25 }, (_, h) => h);
   /** Minutes shown, from and to: 6:00 to 22:00, stretched to the day's events, or all of it when expanded */
