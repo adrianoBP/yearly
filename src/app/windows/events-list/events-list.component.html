@@ -18,27 +18,38 @@
       </button>
     </span>
   }
-  <div>
-    <h2>{{ utilService.getFormattedDate(parameters.date, 'dddd, D MMMM') }}</h2>
-    <p class="sheet-sub">{{ events.length - taskCount }} {{ events.length - taskCount === 1 ? 'event' : 'events' }}
-      @if (taskCount) { · {{ taskCount }} {{ taskCount === 1 ? 'task' : 'tasks' }} }
-      · {{ parameters.date.getFullYear() }}</p>
-  </div>
-  @if (parameters.onShowMap && features.isOn('route-map') && hasPlaces()) {
+  @for (key of [dayKey]; track key) {
+    <div class="day-title" [class]="slide">
+      <small>{{ utilService.getFormattedDate(parameters.date, 'dddd') }}</small>
+      <h2>{{ utilService.getFormattedDate(parameters.date, 'D MMMM YYYY') }}</h2>
+    </div>
+  }
+  <!-- Every button is always here (greyed out when it can't be used), so none of them move -->
+  <button class="icon-btn"
+          [attr.aria-pressed]="fullDay"
+          [attr.aria-label]="fullDay ? 'Fit the day' : 'Show the whole day'"
+          [title]="fullDay ? 'Fit the day' : 'Show the whole day'"
+          (click)="toggleFullDay()">
+    <svg [appIcon]="fullDay ? foldIcon : expandIcon"
+         size="0.875em" />
+  </button>
+  @if (parameters.onShowMap && features.isOn('route-map')) {
     <button class="icon-btn"
             aria-label="Map of this day"
-            title="Where to be"
+            [title]="hasPlaces() ? 'Where to be' : 'No places on this day'"
+            [disabled]="!hasPlaces()"
             (click)="parameters.onShowMap()">
       <svg class="i-pin" [appIcon]="mapIcon"
            size="0.875em" />
     </button>
   }
-  @if (canPinDay()) {
+  @if (features.isOn('countdowns')) {
     <button class="icon-btn pin"
             [class.pinned]="countdowns.isPinned(dayPinId)"
             [attr.aria-pressed]="countdowns.isPinned(dayPinId)"
             aria-label="Pin this day"
-            [title]="countdowns.isPinned(dayPinId) ? 'Unpin this day' : 'Pin this day'"
+            [disabled]="!canPinDay()"
+            [title]="!canPinDay() ? 'This day is over' : countdowns.isPinned(dayPinId) ? 'Unpin this day' : 'Pin this day'"
             (click)="countdowns.toggleDay(parameters.date)">
       <svg class="i-pin" [appIcon]="pinIcon"
            size="0.875em" />
@@ -51,70 +62,221 @@
   </button>
 </header>
 
-<ul class="sheet-body events stagger">
-  @for (event of events; track event.id) {
-    @if (startsTasks($index)) {
-      <li class="section"
-          role="presentation">Tasks</li>
+@for (key of [dayKey]; track key) {
+  <div class="sheet-body day" [class]="slide">
+    @if (allDay.length || untimedTasks.length) {
+      <div class="all-day stagger">
+        @for (event of allDay; track event.id) {
+          <span class="chip-event"
+                [style.--c]="event.colour">
+            <button class="chip-open"
+                    (click)="openEvent(event)">{{ event.title || '(No title)' }}</button>
+            @if (event.canEdit) {
+              <button class="chip-delete"
+                      [attr.aria-label]="'Delete ' + (event.title || 'event')"
+                      title="Delete"
+                      (click)="deleteEvent(event)">
+                <svg class="i-lid" [appIcon]="trashIcon"
+                     size="0.8em" />
+              </button>
+            }
+          </span>
+        }
+        <!-- Tasks with no time (Google Tasks keeps none for these): the name shows, so one click ticks -->
+        @for (task of untimedTasks; track task.id) {
+          <button class="chip-task"
+                  role="checkbox"
+                  [class.done]="isDone(task)"
+                  [attr.aria-checked]="isDone(task)"
+                  (click)="toggleTask(task)">
+            <span class="tick"
+                  aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.6 6.3 5 8.6l4.4-5" /></svg></span>
+            <span class="label">{{ task.title || 'Task' }}</span>
+          </button>
+        }
+      </div>
     }
-    <li class="event"
-        tabindex="0"
-        (click)="openEvent(event)"
-        (keydown.enter)="openEvent(event)">
-      <button class="swatch"
-              [style.background-color]="event.colour"
-              title="Open in Google Calendar"
-              aria-label="Open in Google Calendar"
-              (click)="$event.stopPropagation(); tryOpenEvent(event)"></button>
-      <span class="info">
-        <span class="title">{{ event.title || '(No title)' }}</span>
-        <span class="sub">
-          <span class="time">{{ getTime(event) }}</span>
-          <span>{{ calendarName(event) }}</span>
-          @if (event.location) {
-            <span>{{ event.location }}</span>
-          }
-        </span>
-      </span>
-      @if (canPin(event)) {
-        <button class="icon-btn pin"
-                [class.pinned]="countdowns.isPinned(event.id)"
-                [attr.aria-pressed]="countdowns.isPinned(event.id)"
-                aria-label="Pin a countdown"
-                [title]="countdowns.isPinned(event.id) ? 'Unpin countdown' : 'Pin a countdown'"
-                (click)="$event.stopPropagation(); countdowns.toggle(event)">
-          <svg class="i-pin" [appIcon]="pinIcon"
-               size="0.875em" />
-        </button>
-      }
-      @if (event.canEdit) {
-        <button class="icon-btn danger"
-                aria-label="Delete event"
-                title="Delete"
-                (click)="$event.stopPropagation(); removeEvent(event)">
-          <svg class="i-lid" [appIcon]="trashIcon"
-               size="0.875em" />
-        </button>
-      } @else {
-        <span class="icon-btn locked"
-              title="Read only">
-          <svg [appIcon]="lockIcon"
-               size="0.875em" />
-        </span>
-      }
-    </li>
-  } @empty {
-    <li class="empty">{{ parameters.events.length ? 'No events left on this day' : 'No events on this day' }}</li>
-  }
-</ul>
 
-<footer class="sheet-footer">
-  @if (eventsToDelete.length > 0) {
-    <span class="pending">{{ eventsToDelete.length }} to delete</span>
+    <!-- Hidden night hours: a click shows the whole day -->
+    <button class="band"
+            [class.gone]="shown[0] === 0"
+            [attr.aria-hidden]="shown[0] === 0"
+            (click)="toggleFullDay()">{{ time(0) }} – {{ time(shown[0]) }}</button>
+
+    <div class="grid"
+         [style.--r0]="shown[0]"
+         [style.--rl]="shown[1] - shown[0]">
+      @for (h of hours; track h) {
+        <div class="hour"
+             [class.out]="h * 60 < shown[0] || h * 60 > shown[1]"
+             [class.edge]="h * 60 === shown[0] || h * 60 === shown[1]"
+             [style.--h]="h">
+          @if (labelled(h)) {
+            <span>{{ h }}</span>
+          }
+        </div>
+      }
+
+      @for (task of tasks; track task.event.id) {
+        <div class="task-line"
+             [class.done]="isDone(task)"
+             [style.--s]="task.at"></div>
+        <div class="task"
+             [class.done]="isDone(task)"
+             [class.fits]="task.fits"
+             [class.open]="openTask === task || flashedTask === task"
+             [class.movable]="canMoveTask(task)"
+             [class.dragging]="draggingTask === task"
+             [style.--s]="task.at"
+             (pointerdown)="taskDragStart($event, task)">
+          <button class="tick"
+                  role="checkbox"
+                  [attr.aria-checked]="isDone(task)"
+                  [attr.aria-label]="(task.event.title || 'Task') + ', ' + time(task.at)"
+                  [attr.aria-expanded]="task.fits ? null : openTask === task"
+                  [disabled]="!task.id"
+                  (click)="taskClick(task)">
+            <svg viewBox="0 0 12 12"
+                 aria-hidden="true"><path d="M2.6 6.3 5 8.6l4.4-5" /></svg>
+          </button>
+          <span class="label"
+                aria-hidden="true"><span class="at">{{ time(task.at) }}</span>{{ task.event.title || 'Task' }}</span>
+        </div>
+      }
+
+      <!-- Free time: a click here starts a new event -->
+      <div class="lanes"
+           (pointerdown)="columnPointerDown($event)"
+           (click)="columnClick($event)">
+        @for (block of blocks; track block.event.id; let i = $index) {
+          <div class="block"
+               role="button"
+               tabindex="0"
+               [attr.aria-label]="(block.event.title || 'New event') + ', ' + range(block)"
+               [class.selected]="selected === block"
+               [class.dragging]="dragging === block"
+               [class.draft]="block.draft"
+               [class.ghost]="creating === block"
+               [class.saving]="block.saving"
+               [class.movable]="canMove(block)"
+               [class.cut-top]="block.event.startsBefore"
+               [class.cut-bottom]="block.event.endsAfter"
+               [style.--s]="block.start"
+               [style.--d]="block.end - block.start"
+               [style.--lane]="block.lane"
+               [style.--lanes]="block.lanes"
+               [style.--c]="block.event.colour"
+               [style.--i]="i"
+               (pointerdown)="dragStart($event, block, 'move')"
+               (click)="blockClick(block)"
+               (dblclick)="startEdit(block)"
+               (keydown)="blockKey($event, block)">
+            @if (editing === block) {
+              <input class="title-input"
+                     [value]="editTitle"
+                     placeholder="Title"
+                     aria-label="Event title"
+                     autocomplete="off"
+                     spellcheck="false"
+                     (input)="editTitle = $any($event.target).value"
+                     (keydown.enter)="$any($event.target).blur()"
+                     (keydown.escape)="$event.stopPropagation(); cancelEdit()"
+                     (blur)="commitTitle()"
+                     (pointerdown)="$event.stopPropagation()"
+                     (click)="$event.stopPropagation()" />
+            } @else {
+              <span class="title">{{ block.event.title || '(No title)' }}</span>
+            }
+            <span class="time">{{ range(block) }}</span>
+            @if (block.event.location?.trim(); as place) {
+              <span class="place">{{ place }}</span>
+            }
+            @if (canResize(block)) {
+              <span class="grip"
+                    aria-hidden="true"
+                    (pointerdown)="dragStart($event, block, 'resize')"></span>
+            }
+          </div>
+        }
+
+        @if (selected && editing !== selected && !dragging) {
+          <div class="actions"
+               [style.--s]="selected.start"
+               [style.--lane]="selected.lane"
+               [style.--lanes]="selected.lanes">
+            <button class="icon-btn"
+                    aria-label="Details"
+                    title="Details"
+                    (click)="openDetails(selected)">
+              <svg [appIcon]="detailsIcon"
+                   size="0.875em" />
+            </button>
+            @if (!selected.draft && canPin(selected.event)) {
+              <button class="icon-btn pin"
+                      [class.pinned]="countdowns.isPinned(selected.event.id)"
+                      [attr.aria-pressed]="countdowns.isPinned(selected.event.id)"
+                      aria-label="Pin a countdown"
+                      [title]="countdowns.isPinned(selected.event.id) ? 'Unpin countdown' : 'Pin a countdown'"
+                      (click)="countdowns.toggle(selected.event)">
+                <svg class="i-pin" [appIcon]="pinIcon"
+                     size="0.875em" />
+              </button>
+            }
+            @if (!selected.draft && selected.event.canEdit) {
+              <button class="icon-btn danger"
+                      aria-label="Delete event"
+                      title="Delete"
+                      (click)="deleteEvent(selected.event)">
+                <svg class="i-lid" [appIcon]="trashIcon"
+                     size="0.875em" />
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (now !== null && now >= shown[0] && now <= shown[1]) {
+        <div class="now"
+             [style.--s]="now"
+             aria-hidden="true"></div>
+      }
+    </div>
+
+    <button class="band"
+            [class.gone]="shown[1] === 1440"
+            [attr.aria-hidden]="shown[1] === 1440"
+            (click)="toggleFullDay()">{{ time(shown[1]) }} – 24:00</button>
+  </div>
+}
+
+<!-- A pill in the bottom corner, over the day so nothing moves: a message for a moment, Undo while there's one -->
+<div class="corner"
+     [class.on]="message || undos.length"
+     [class.low]="shown[1] === 1440">
+  <span class="msg"
+        role="status"
+        [class.bad]="message && !message.ok && !message.action">
+    <!-- Drawn afresh for each message, so each one slides in -->
+    @for (m of message ? [message] : []; track m) {
+      @if (m.ok) {
+        <svg class="ok"
+             [appIcon]="checkIcon"
+             size="1em" />
+      }
+      <span class="text">{{ m.text }}</span>
+      @if (m.action) {
+        <button class="link"
+                (click)="m.action.run()">{{ m.action.label }}</button>
+      }
+    }
+  </span>
+  @if (undos.length) {
+    <button class="undo"
+            [title]="'Undo: ' + undos[undos.length - 1].text + ' (Ctrl+Z)'"
+            (click)="runUndo()">
+      <svg [appIcon]="undoIcon"
+           size="1em" />
+      Undo
+    </button>
   }
-  <button class="btn btn-primary"
-          (click)="saveChanges()"
-          [disabled]="isSaving">
-    {{ isSaving ? 'Deleting…' : eventsToDelete.length ? 'Delete' : 'Done' }}
-  </button>
-</footer>
+</div>

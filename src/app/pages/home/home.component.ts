@@ -410,10 +410,11 @@ export class HomeComponent {
       ]);
 
       return googleEvents
-        // remove recurring and declined events
+        // remove recurring and declined events; tasks stay (recurring ones too), as they only show in the day panel
         .filter(
           (event) =>
             (event.recurringEventId == null ||
+              isTask(event) ||
               (calendarSettings?.allowRecurring && // Show recurring if enabled
                 (event.eventType != 'birthday' || calendarSettings?.allowBirthdays))) && // Show birthdays if enabled (birthdays are recurring)
             (calendarSettings?.showDeclinedEvents || !this.isEventDeclined(event))
@@ -551,34 +552,14 @@ export class HomeComponent {
       date,
       onEventUpdated: (updated) =>
         this.setEvents([...this.events.filter((event) => event.id !== updated.id), updated]),
+      onEventDeleted: (deleted) => this.removeEventsFromCalendar([deleted.id]),
       // The panel can move to other days: follow the one it's on
       onShowMap: () => this.openRouteMap(parameters.date, null),
       // Days of the year on screen; eventsByDay is keyed without the year
       eventsOn: (day) => (day.getFullYear() === this.year ? this.allEventsByDay.get(dayKey(day)) ?? [] : null),
     };
-    this.windowsService.openWindow(
-      'list-events',
-      parameters,
-      side,
-      async (
-        {
-          deletedEvents,
-          updatedEvents,
-        }: {
-          deletedEvents: Event[];
-          updatedEvents: Event[];
-        } = { deletedEvents: [], updatedEvents: [] }
-      ) => {
-        // Reflect changes in the calendar
-        const changedIds = [...deletedEvents, ...updatedEvents].map((event) => event.id);
-        if (changedIds.length > 0) {
-          this.setEvents([
-            ...this.events.filter((event) => !changedIds.includes(event.id)),
-            ...updatedEvents,
-          ]);
-        }
-      }
-    );
+    // Every change in the panel reaches the calendar as it's saved, through the callbacks above
+    this.windowsService.openWindow('list-events', parameters, side);
   }
 
   private pickNewEventDay(date: Date, side: 'left' | 'right') {

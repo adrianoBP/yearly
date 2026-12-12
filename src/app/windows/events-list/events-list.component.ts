@@ -1,29 +1,106 @@
-import { Component } from '@angular/core';
-import moment from 'moment';
+import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
+import moment, { Moment } from 'moment';
 import { WindowParameters, WindowsService } from '../windows.service';
-
-
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { CalendarService } from '../../services/api/calendar.service';
-import { UtilService, canEditEvent, isTask } from '../../services/util.service';
+import { UtilService, canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { CountdownsService, dayPinId } from '../../services/countdowns.service';
 import { FeaturesService } from '../../services/features.service';
 import { EditEventParameters } from '../event-edit/event-edit.component';
 import { GoogleCalendar } from '../../services/google/calendar.service';
-import { AuthService } from '../../services/api/auth.service';
 import { UserService } from '../../services/api/user.service';
+import { DayTask, GoogleTasksService, NEEDS_TASKS_ACCESS, taskLinkId } from '../../services/google/tasks.service';
 
 export interface EventsListParameters extends WindowParameters {
   events: Event[];
-  /** Called as soon as an edited event is saved, so the calendar updates without another Save */
+  /** Called as soon as an event is saved or created, so the calendar updates straight away */
   onEventUpdated?: (event: Event) => void;
+  /** Called once an event is deleted from Google */
+  onEventDeleted?: (event: Event) => void;
   /** Opens the map of where to be on this day */
   onShowMap?: () => void;
   /** Another day's events, for the previous/next arrows; null when that day isn't loaded (another year) */
   eventsOn?: (date: Date) => Event[] | null;
 }
+
+/** A timed event in the day's column, in minutes from midnight (cut to the day) */
+interface Block {
+  event: EventDisplayDetails;
+  start: number;
+  end: number;
+  lane: number;
+  lanes: number;
+  /** Clicked into place, not in Google until it has a title */
+  draft?: boolean;
+  saving?: boolean;
+}
+
+interface Task {
+  event: EventDisplayDetails;
+  at: number;
+  id: string | null;
+  /** No event at its time, so its name shows beside the tick */
+  fits?: boolean;
+}
+
+/**
+ * Overlapping events share the width side by side: sets each one's lane and how many lanes its cluster has.
+ * minLength: the minutes an event takes up on screen at the least (one line of text), so a short event drawn taller
+ * than its time moves beside the next one rather than over it.
+ */
+export function layoutLanes(blocks: { start: number; end: number; lane: number; lanes: number }[], minLength = 0) {
+  const drawnEnd = (block: { start: number; end: number }) => Math.max(block.end, block.start + minLength);
+  const sorted = [...blocks].sort((a, b) => a.start - b.start || b.end - a.end);
+  let group: typeof blocks = [];
+  let groupEnd = -1;
+  const place = () => {
+    const laneEnds: number[] = [];
+    for (const block of group) {
+      let lane = laneEnds.findIndex((end) => end <= block.start);
+      if (lane < 0) lane = laneEnds.push(0) - 1;
+      laneEnds[lane] = drawnEnd(block);
+      block.lane = lane;
+    }
+    for (const block of group) block.lanes = laneEnds.length;
+    group = [];
+  };
+  for (const block of sorted) {
+    if (block.start >= groupEnd && group.length) place();
+    group.push(block);
+    groupEnd = Math.max(groupEnd, drawnEnd(block));
+  }
+  place();
+}
+
+/** Hours shown unless an event falls outside them, in minutes */
+export function visibleRange(times: { start: number; end: number }[], from = 6 * 60, to = 22 * 60): [number, number] {
+  for (const { start, end } of times) {
+    from = Math.min(from, Math.floor(start / 60) * 60);
+    to = Math.max(to, Math.ceil(end / 60) * 60);
+  }
+  return [from, to];
+}
+
+/** Tries a save up to three times, waiting a little longer each time, so a blip on mobile data doesn't lose a change */
+export async function retry<T>(save: () => Promise<T>, tries = 3, wait = 600): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await save();
+    } catch (e) {
+      // Missing Tasks access won't fix itself
+      if (attempt >= tries || e === NEEDS_TASKS_ACCESS) throw e;
+      await new Promise((r) => setTimeout(r, wait * attempt));
+    }
+  }
+}
+
+const DAY = 24 * 60;
+/** Smallest event height, one line of text: keep in step with .block's min height in the CSS (rem) */
+const MIN_BLOCK_REM = 1.3;
+/** Dragging moves and resizes in these steps (minutes) */
+const SNAP = 15;
 
 @Component({
   selector: 'app-events-list',
@@ -31,49 +108,164 @@ export interface EventsListParameters extends WindowParameters {
   templateUrl: './events-list.component.html',
   styleUrl: './events-list.component.css',
 })
-export class EventsListComponent {
-  trashIcon = lucide.Trash2;
+export class EventsListComponent implements OnInit, OnDestroy {
   closeIcon = lucide.X;
-  lockIcon = lucide.Lock;
   pinIcon = lucide.Pin;
   mapIcon = lucide.MapPin;
   prevIcon = lucide.ChevronLeft;
   nextIcon = lucide.ChevronRight;
+  detailsIcon = lucide.SquarePen;
+  trashIcon = lucide.Trash2;
+  checkIcon = lucide.Check;
+  undoIcon = lucide.Undo2;
+  expandIcon = lucide.UnfoldVertical;
+  foldIcon = lucide.FoldVertical;
   dayPinId = '';
+  hours = Array.from({ length: 25 }, (_, h) => h);
+  /** Minutes shown, from and to: 6:00 to 22:00, stretched to the day's events, or all of it when expanded */
+  shown: [number, number] = [6 * 60, 22 * 60];
+  fullDay = false;
 
-  // Properties
   parameters: EventsListParameters;
   events: EventDisplayDetails[] = [];
-  eventsToDelete: Event[] = [];
-  isSaving: boolean = false;
+  allDay: EventDisplayDetails[] = [];
+  blocks: Block[] = [];
+  tasks: Task[] = [];
+  /** Ticked or not, by task link id; tasks Google Tasks doesn't know stay out */
+  taskDone = new Map<string, boolean>();
+  /** Due today in Google Tasks with no calendar copy: no time, or repeating (Google copies neither) */
+  untimedTasks: DayTask[] = [];
+  /** Expanded by a first click, so the next one ticks it (tasks whose name doesn't fit beside them) */
+  openTask: Task | null = null;
+  /** Just ticked: shows its name a moment longer, without holding up the next click like an open one does */
+  flashedTask: Task | null = null;
+
+  selected: Block | null = null;
+  editing: Block | null = null;
+  editTitle = '';
+  dragging: Block | null = null;
+  draggingTask: Task | null = null;
+  /** Being drawn by pressing and dragging on free time */
+  creating: Block | null = null;
+  /** Minutes since midnight when the day is today, for the now line */
+  now: number | null = null;
+  /** Which way the day slid in, re-run by dayKey */
+  slide: 'next' | 'prev' | '' = '';
+  dayKey = '';
+  /** ok: something was saved (shown with a tick) */
+  message: { text: string; action?: { label: string; run: () => void }; ok?: boolean } | null = null;
 
   availableCalendars: GoogleCalendar[] = [];
+  private clock?: ReturnType<typeof setInterval>;
+  private messageTimer?: ReturnType<typeof setTimeout>;
+  /** Event heights depend on the panel's, so the layout follows it (and runs once the panel is first drawn) */
+  private resize = new ResizeObserver(() => this.ngZone.run(() => this.layout()));
+  /** The click that ends a drag isn't a click */
+  private dragged = false;
 
   constructor(
     public utilService: UtilService,
     public windowsService: WindowsService,
     private calendarService: CalendarService,
-    public authService: AuthService,
     public userService: UserService,
     public countdowns: CountdownsService,
-    public features: FeaturesService
+    public features: FeaturesService,
+    private tasksService: GoogleTasksService,
+    private host: ElementRef<HTMLElement>,
+    private ngZone: NgZone
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as EventsListParameters;
   }
 
-  hasPlaces() {
-    return this.events.some((e) => !!e.location?.trim());
-  }
-
   async ngOnInit(): Promise<void> {
     this.showDay();
+    this.clock = setInterval(() => this.tickClock(), 30_000);
+    this.resize.observe(this.host.nativeElement);
+    // Phones: the column may be taller than the panel, so start where the day is happening
+    setTimeout(() => this.host.nativeElement.querySelector('.now, .block')?.scrollIntoView({ block: 'center' }));
     this.availableCalendars = await this.calendarService.getCalendars();
+  }
+
+  ngOnDestroy(): void {
+    this.resize.disconnect();
+    clearInterval(this.clock);
+    clearTimeout(this.messageTimer);
+  }
+
+  private get dayStart(): Moment {
+    return moment(this.parameters.date).startOf('day');
   }
 
   private showDay() {
     this.dayPinId = dayPinId(this.parameters.date);
-    this.events = this.parameters.events.map(this.eventToDisplayEvent.bind(this));
-    this.sortEvents();
+    this.dayKey = this.dayStart.format('YYYY-MM-DD');
+    this.selected = this.editing = null;
+    this.events = this.parameters.events.map((e) => this.eventToDisplayEvent(e));
+    this.rebuild();
+    this.tickClock();
+    this.loadTasks();
+  }
+
+  /** Sorts the day's events into the all-day row, the column and the tasks */
+  private rebuild() {
+    const drafts = this.blocks.filter((b) => b.draft);
+    const onDay = this.events.filter((e) => e.endMoment.isAfter(this.dayStart) && e.startMoment.isBefore(this.dayStart.clone().add(1, 'day')));
+    this.allDay = onDay.filter((e) => e.isAllDay && !isTask(e));
+    this.tasks = onDay.filter(isTask).map((event) => ({ event, at: this.minutes(event.startMoment), id: taskLinkId(event) }));
+    this.blocks = [
+      ...onDay
+        .filter((e) => !e.isAllDay && !isTask(e))
+        .map((event) => ({ event, start: this.minutes(event.startMoment), end: this.minutes(event.endMoment), lane: 0, lanes: 1 })),
+      ...drafts,
+    ];
+    // The new blocks replace the old ones: keep the same event selected, or its toolbar is left on the old place
+    const selected = this.selected;
+    this.selected = selected && (selected.draft ? selected : this.blocks.find((b) => b.event.id === selected.event.id) ?? null);
+    this.layout();
+  }
+
+  private minutes(m: Moment): number {
+    return Math.min(DAY, Math.max(0, m.diff(this.dayStart, 'minutes')));
+  }
+
+  /** Picks the hours shown, then places the events and decides which task names fit */
+  private layout() {
+    // Not while dragging: the hours would shift under the pointer
+    if (!this.dragging && !this.creating && !this.draggingTask)
+      this.shown = this.fullDay ? [0, DAY] : visibleRange([...this.blocks, ...this.tasks.map((t) => ({ start: t.at, end: t.at + 1 }))]);
+    const column = this.host.nativeElement.querySelector<HTMLElement>('.lanes');
+    const perMinute = (column?.clientHeight ?? 0) / (this.shown[1] - this.shown[0]);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    // Before the first render there's no height to measure; the ResizeObserver lays out again once there is
+    const minLength = perMinute ? (MIN_BLOCK_REM * rem + 2) / perMinute : 0;
+    layoutLanes(this.blocks, minLength);
+    // A name fits where no event is drawn within 10 minutes of the task
+    for (const task of this.tasks)
+      task.fits = !this.blocks.some((b) => task.at >= b.start - 10 && task.at <= Math.max(b.end, b.start + minLength) + 10);
+  }
+
+  /** Every 2 hours (3 for a long day), and always the first and last hour shown, which change with the expand */
+  labelled(h: number): boolean {
+    const [from, to] = this.shown;
+    const m = h * 60;
+    if (m === from || m === to) return true;
+    return m > from + 60 && m < to - 60 && h % (to - from > 1080 ? 3 : 2) === 0;
+  }
+
+  toggleFullDay() {
+    this.fullDay = !this.fullDay;
+    this.layout();
+  }
+
+  private tickClock() {
+    const now = moment();
+    this.now = now.isSame(this.parameters.date, 'day') ? this.minutes(now) : null;
+  }
+
+  // ---- Day navigation ----
+
+  hasPlaces() {
+    return this.events.some((e) => !!e.location?.trim());
   }
 
   private dayAfter(days: number): Date {
@@ -85,46 +277,36 @@ export class EventsListComponent {
     return !!this.parameters.eventsOn?.(this.dayAfter(days));
   }
 
-  /** Moves the panel a day back or forward; events marked for deletion stay marked */
   switchDay(days: number) {
     const date = this.dayAfter(days);
     const events = this.parameters.eventsOn?.(date);
     if (!events) return;
+    this.blocks = [];
+    this.untimedTasks = [];
     this.parameters.date = date;
-    this.parameters.events = events.filter((e) => !this.eventsToDelete.some((d) => d.id === e.id));
+    this.parameters.events = events;
+    this.slide = days > 0 ? 'next' : 'prev';
     this.showDay();
   }
 
-  get taskCount(): number {
-    return this.events.filter(isTask).length;
+  /** Today or later: a day that's over has nothing to count down to */
+  canPinDay(): boolean {
+    return this.features.isOn('countdowns') && !moment(this.parameters.date).isBefore(moment(), 'day');
   }
 
-  /** Tasks are sorted last; the first one opens their section */
-  startsTasks(index: number): boolean {
-    return isTask(this.events[index]) && (index === 0 || !isTask(this.events[index - 1]));
-  }
-
-  sortEvents(): void {
-    // Tasks after events, then by start time, if same, by end time
-    this.events.sort((a, b) => {
-      const taskDiff = Number(isTask(a)) - Number(isTask(b));
-      if (taskDiff) return taskDiff;
-      const startDiff = a.startMoment.diff(b.startMoment);
-      if (startDiff == 0) return a.endMoment.diff(b.endMoment) || a.startMoment.diff(b.startMoment);
-      return startDiff;
-    });
+  /** Countdowns are for what's still to come */
+  canPin(event: Event): boolean {
+    return this.features.isOn('countdowns') && event.endMoment.isAfter();
   }
 
   eventToDisplayEvent(event: Event): EventDisplayDetails {
     const startsAtMidnight = event.startMoment.hour() === 0 && event.startMoment.minute() === 0;
     const endsAtMidnight = event.endMoment.hour() === 0 && event.endMoment.minute() === 0;
     const endsTonightAtMidnight =
-      endsAtMidnight &&
-      event.endMoment.clone().subtract(1, 'day').isSame(this.parameters.date, 'day');
+      endsAtMidnight && event.endMoment.clone().subtract(1, 'day').isSame(this.parameters.date, 'day');
 
     const startsBeforeDate = event.startMoment.isBefore(this.parameters.date, 'day');
-    const endsAfterDate =
-      event.endMoment.isAfter(this.parameters.date, 'day') && !endsTonightAtMidnight;
+    const endsAfterDate = event.endMoment.isAfter(this.parameters.date, 'day') && !endsTonightAtMidnight;
 
     const isAllDay = (startsBeforeDate || startsAtMidnight) && (endsAfterDate || endsAtMidnight);
 
@@ -137,87 +319,587 @@ export class EventsListComponent {
     };
   }
 
-  /** Countdowns are for what's still to come */
-  canPin(event: Event): boolean {
-    return this.features.isOn('countdowns') && event.endMoment.isAfter();
+  // ---- Showing blocks ----
+
+  time(minutes: number): string {
+    return this.dayStart.add(minutes, 'minutes').format('HH:mm');
   }
 
-  /** Today or later: a day that's over has nothing to count down to */
-  canPinDay(): boolean {
-    return this.features.isOn('countdowns') && !moment(this.parameters.date).isBefore(moment(), 'day');
+  range(block: Block): string {
+    return `${block.event.startsBefore ? '…' : this.time(block.start)} – ${block.event.endsAfter ? '…' : this.time(block.end)}`;
   }
 
-  getTime(event: EventDisplayDetails): string {
-    if (event.isAllDay) return 'All day';
+  canMove(block: Block): boolean {
+    return (block.draft || block.event.canEdit) && !block.event.startsBefore && !block.event.endsAfter && !block.saving;
+  }
 
-    if (event.startsBefore) return `→ ${event.endMoment.format("HH:mm")}`;
-    if (event.endsAfter) return `${event.startMoment.format("HH:mm")} →`;
+  canResize(block: Block): boolean {
+    return (block.draft || block.event.canEdit) && !block.event.endsAfter && !block.saving;
+  }
 
-    return `${event.startMoment.format("HH:mm")} – ${event.endMoment.format("HH:mm")}`;
+  private say(text: string, action?: { label: string; run: () => void }, ok = false) {
+    this.message = { text, action, ok };
+    clearTimeout(this.messageTimer);
+    this.messageTimer = setTimeout(() => (this.message = null), action ? 8000 : 3000);
+  }
+
+  // ---- Undo ----
+
+  /**
+   * Every change made since the panel opened, newest last; each puts its change back on screen at once (before its
+   * first await), then in Google. Undo takes them off one at a time.
+   */
+  undos: { text: string; run: () => Promise<unknown> }[] = [];
+  /** Saves run one after another, so an undo never lands in Google before the change it undoes */
+  private saving: Promise<unknown> = Promise.resolve();
+
+  /** Says what changed and adds it to the header's Undo (and Ctrl+Z) */
+  private saved(text: string, run: () => Promise<unknown>) {
+    this.undos.push({ text, run });
+    this.say(text, undefined, true);
+  }
+
+  async runUndo() {
+    const undo = this.undos.pop();
+    if (!undo) return;
+    const saved = undo.run();
+    // Named, as the change may be on another day than the one shown
+    this.say(`Undone: ${undo.text}`, undefined, true);
+    try {
+      await saved;
+    } catch (e) {
+      this.failed(e, "Couldn't undo it in Google.");
+    }
+  }
+
+  /** Saves in the background, after the saves before it; if it still fails after retrying, puts the screen back */
+  private sync<T>(save: () => Promise<T>, putBack: () => void): Promise<T> {
+    const run = this.saving
+      .catch(() => {})
+      .then(() => retry(save))
+      .catch((e) => {
+        putBack();
+        throw e;
+      });
+    this.saving = run;
+    return run;
+  }
+
+  /** A change shown at once and saved in the background, with Undo; save sends whatever is on screen when it runs */
+  private change(text: string, apply: () => void, revert: () => void, save: () => Promise<unknown>, error: string) {
+    apply();
+    this.sync(save, revert).catch((e) => this.failed(e, error));
+    this.saved(text, async () => {
+      revert();
+      await this.sync(save, apply);
+    });
+  }
+
+  private failed(e: unknown, error: string) {
+    console.error(e);
+    if (e === NEEDS_TASKS_ACCESS) this.askForTasksAccess();
+    else this.say(`${error} Try again.`);
+  }
+
+  /** Sends an event as it is now to Google, and to the calendar behind */
+  private saveEvent(event: EventDisplayDetails) {
+    return () => this.calendarService.updateEvent(event).then(() => this.parameters.onEventUpdated?.(event));
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  undoKey(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || !this.undos.length) return;
+    // Not while typing (the box has its own undo), nor under the editor opened over this panel
+    if ((e.target as Element)?.closest?.('input, textarea, [contenteditable]')) return;
+    if (this.windowsService.getOpenedWindow()?.parameters !== this.parameters) return;
+    e.preventDefault();
+    this.runUndo();
+  }
+
+  // ---- Dragging (move and resize) ----
+
+  dragStart(down: PointerEvent, block: Block, mode: 'move' | 'resize') {
+    // A new event can be moved and stretched while its title is being typed; a saved one waits until it's renamed
+    if (down.button !== 0 || (this.editing === block && !block.draft)) return;
+    if (mode === 'move' ? !this.canMove(block) : !this.canResize(block)) return;
+    // Touch: the first tap selects, so swiping over events still scrolls the panel
+    if (down.pointerType === 'touch' && this.selected !== block) return;
+    down.preventDefault();
+    down.stopPropagation();
+
+    const target = down.currentTarget as HTMLElement;
+    // preventDefault (no text selection while dragging) also stops the focus, which Delete and Enter need
+    // Not while typing the title: leaving the box would save it
+    if (this.editing !== block) (target.closest('.block') as HTMLElement).focus({ preventScroll: true });
+    const column = target.closest('.lanes') as HTMLElement;
+    const [from, to] = this.shown;
+    const perMinute = column.getBoundingClientRect().height / (to - from);
+    const [start0, end0] = [block.start, block.end];
+    let moved = false;
+    target.setPointerCapture(down.pointerId);
+
+    const move = (e: PointerEvent) => {
+      const delta = Math.round((e.clientY - down.clientY) / perMinute / SNAP) * SNAP;
+      if (!moved && Math.abs(e.clientY - down.clientY) < 4) return;
+      moved = true;
+      this.dragging = this.selected = block;
+      if (mode === 'move') {
+        const length = end0 - start0;
+        block.start = Math.min(Math.max(from, start0 + delta), to - length);
+        block.end = block.start + length;
+      } else {
+        block.end = Math.min(to, Math.max(block.start + SNAP, end0 + delta));
+      }
+      this.layout();
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      this.dragging = null;
+      if (!moved) return;
+      this.layout();
+      // Back to the title box once a new event is the right length
+      if (this.editing === block) this.host.nativeElement.querySelector<HTMLInputElement>('.title-input')?.focus();
+      this.dragged = true;
+      if (block.start !== start0 || block.end !== end0) this.saveTimes(block, start0, end0);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  }
+
+  private saveTimes(block: Block, start0: number, end0: number) {
+    const { event } = block;
+    const before = [event.startMoment, event.endMoment];
+    const after = [this.dayStart.add(block.start, 'minutes'), this.dayStart.add(block.end, 'minutes')];
+    const set = ([start, end]: Moment[]) => {
+      [event.startMoment, event.endMoment] = [start, end];
+      this.rebuild();
+    };
+    if (block.draft) {
+      [event.startMoment, event.endMoment] = after;
+      return;
+    }
+    const text = block.start === start0 ? `Now ends at ${this.time(block.end)}` : `Moved to ${this.range(block)}`;
+    this.change(text, () => set(after), () => set(before), this.saveEvent(event), "Couldn't move it in Google Calendar.");
+  }
+
+  // ---- Selecting and renaming ----
+
+  blockClick(block: Block) {
+    this.openTask = null;
+    if (this.dragged) {
+      this.dragged = false;
+      return;
+    }
+    if (this.selected === block) this.startEdit(block);
+    else this.selected = block;
+  }
+
+  blockKey(e: KeyboardEvent, block: Block) {
+    if (e.target !== e.currentTarget) return; // Typing in the title box
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (block.draft || block.event.canEdit) this.startEdit(block);
+      else this.openDetails(block);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && block.event.canEdit && !block.draft) {
+      this.deleteEvent(block.event);
+    } else if (e.key === 'Escape' && this.selected) {
+      e.stopPropagation();
+      this.selected = null;
+    }
+  }
+
+  startEdit(block: Block) {
+    if (!(block.draft || block.event.canEdit) || block.saving) return;
+    this.selected = this.editing = block;
+    this.editTitle = block.event.title ?? '';
+    setTimeout(() => {
+      const input = this.host.nativeElement.querySelector<HTMLInputElement>('.title-input');
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  cancelEdit() {
+    const block = this.editing;
+    this.editing = null;
+    if (block?.draft) this.removeDraft(block);
+  }
+
+  /** Enter or leaving the box saves; an untitled new event goes away */
+  async commitTitle() {
+    const block = this.editing;
+    if (!block) return; // Already cancelled with Escape
+    this.editing = null;
+    const title = this.editTitle.trim();
+    if (block.draft) {
+      if (title) await this.createDraft(block, title);
+      else this.removeDraft(block);
+      return;
+    }
+    if (!title || title === block.event.title) return;
+    const { event } = block;
+    const before = event.title;
+    this.change(
+      'Renamed',
+      () => (event.title = title),
+      () => (event.title = before),
+      this.saveEvent(event),
+      "Couldn't rename it in Google Calendar."
+    );
+  }
+
+  // ---- Creating ----
+
+  /** Skips the click that follows a press handled by columnPointerDown */
+  private pressed = false;
+  /** Touch: the tap pressed while something was selected or being typed, so it only lets go */
+  private letGo = false;
+
+  /** Phones don't leave a text box when tapping outside it: leave it here, which saves the title (an empty new event goes) */
+  @HostListener('document:pointerdown', ['$event'])
+  leaveTitle(down: PointerEvent) {
+    const input = this.editing && this.host.nativeElement.querySelector<HTMLInputElement>('.title-input');
+    if (input && !input.closest('.block')?.contains(down.target as Node)) input.blur();
+  }
+
+  /** The minute at a height in the column, in SNAP steps (rounded down, or to the nearest) */
+  private minuteAt(column: HTMLElement, clientY: number, round: (n: number) => number = Math.floor): number {
+    const [from, to] = this.shown;
+    const y = (clientY - column.getBoundingClientRect().top) / column.clientHeight;
+    return Math.min(to, Math.max(from, round((from + y * (to - from)) / SNAP) * SNAP));
+  }
+
+  /**
+   * Mouse and pen: pressing on free time and dragging draws an event that long (at least SNAP minutes); a plain
+   * click makes it an hour. Touch is left to columnClick, so a swipe still scrolls.
+   */
+  columnPointerDown(down: PointerEvent) {
+    if (down.target !== down.currentTarget || down.button !== 0) return;
+    // Touch: the click decides, but whether it only lets go of something is known now (leaveTitle closes it next)
+    if (down.pointerType === 'touch') {
+      this.letGo = !!(this.selected || this.editing || this.openTask);
+      return;
+    }
+    this.pressed = true;
+    // The first click away from a selected event or an open task only lets go of it (and saves a title being typed)
+    if (this.selected || this.editing || this.openTask) {
+      this.selected = this.openTask = null;
+      return;
+    }
+    const calendar = this.newEventCalendar();
+    if (!calendar) return this.say('No calendar here takes new events.');
+    down.preventDefault();
+    const column = down.currentTarget as HTMLElement;
+    const from = this.minuteAt(column, down.clientY);
+    let block: Block | null = null;
+    column.setPointerCapture(down.pointerId);
+
+    const move = (e: PointerEvent) => {
+      if (!block && Math.abs(e.clientY - down.clientY) < 5) return;
+      const to = this.minuteAt(column, e.clientY, Math.round);
+      let [start, end] = [Math.min(from, to), Math.max(from, to)];
+      if (end - start < SNAP) [start, end] = end + SNAP > this.shown[1] ? [end - SNAP, end] : [start, start + SNAP];
+      block ??= this.creating = this.addDraft(calendar, start, end);
+      [block.start, block.end] = [start, end];
+      this.layout();
+    };
+    const up = () => {
+      column.removeEventListener('pointermove', move);
+      column.removeEventListener('pointerup', up);
+      column.removeEventListener('pointercancel', up);
+      this.creating = null;
+      block ??= this.addHourDraft(calendar, from);
+      this.layout();
+      this.startEdit(block);
+    };
+    column.addEventListener('pointermove', move);
+    column.addEventListener('pointerup', up);
+    column.addEventListener('pointercancel', up);
+  }
+
+  /** Touch: a tap on free time starts a one-hour event there, its title ready to type */
+  columnClick(click: MouseEvent) {
+    if (this.pressed) {
+      this.pressed = false;
+      return;
+    }
+    if (click.target !== click.currentTarget) return;
+    if (this.letGo || this.selected || this.editing || this.openTask) {
+      this.letGo = false;
+      this.selected = this.openTask = null;
+      return;
+    }
+    const calendar = this.newEventCalendar();
+    if (!calendar) return this.say('No calendar here takes new events.');
+    this.startEdit(this.addHourDraft(calendar, this.minuteAt(click.currentTarget as HTMLElement, click.clientY)));
+  }
+
+  /** An hour from the half hour clicked, kept inside the hours shown */
+  private addHourDraft(calendar: GoogleCalendar, at: number): Block {
+    const start = Math.max(this.shown[0], Math.min(this.shown[1] - 60, Math.floor(at / 30) * 30));
+    return this.addDraft(calendar, start, Math.min(this.shown[1], start + 60));
+  }
+
+  private addDraft(calendar: GoogleCalendar, start: number, end: number): Block {
+    const event = {
+      id: `draft-${Date.now()}`,
+      title: '',
+      colour: calendar.backgroundColor ?? '#2563eb',
+      eventType: 'default',
+      creator: { email: this.userService.emailAddress },
+      calendarId: calendar.id,
+      canEdit: true,
+    } as EventDisplayDetails;
+    const block: Block = { event, start, end, lane: 0, lanes: 1, draft: true };
+    this.blocks = [...this.blocks, block];
+    this.layout();
+    return block;
+  }
+
+  private newEventCalendar(): GoogleCalendar | undefined {
+    const writable = this.availableCalendars.filter(isWritableCalendar);
+    return writable.find((c) => c.primary) ?? writable[0];
+  }
+
+  private removeDraft(block: Block) {
+    this.blocks = this.blocks.filter((b) => b !== block);
+    if (this.selected === block) this.selected = null;
+    this.layout();
+  }
+
+  /** Shown as made at once; it can't be moved or renamed until Google gives it an id */
+  private createDraft(block: Block, title: string) {
+    block.event.title = title;
+    block.event.startMoment = this.dayStart.add(block.start, 'minutes');
+    block.event.endMoment = this.dayStart.add(block.end, 'minutes');
+    block.saving = true;
+    let undone = false;
+    /** What's on screen once made: later steps change this object (an undone delete gives it a new id) */
+    let shown: Event | undefined;
+    const made = this.sync(() => this.calendarService.createEvent(block.event), () => {});
+    made.then(
+      (created) => !undone && (shown = this.addCreated(block, created)),
+      (e) => {
+        if (undone) return;
+        block.saving = false;
+        this.failed(e, "Couldn't create it in Google Calendar.");
+        this.startEdit(block);
+      }
+    );
+    this.saved('Event created', async () => {
+      undone = true;
+      this.removeDraft(block);
+      const created = shown ?? (await made.catch(() => null));
+      if (!created) return;
+      this.forget(created);
+      await this.sync(
+        () => this.calendarService.deleteEvents([created]),
+        () => this.show(this.eventToDisplayEvent(created))
+      );
+    });
+  }
+
+  /** The draft becomes the event Google made */
+  private addCreated(block: Block, created: Event): EventDisplayDetails {
+    created.colour ||= block.event.colour;
+    const display = this.eventToDisplayEvent(created);
+    this.blocks = this.blocks.filter((b) => b !== block);
+    this.events = [...this.events, display];
+    this.parameters.onEventUpdated?.(created);
+    this.rebuild();
+    this.selected = this.blocks.find((b) => b.event.id === created.id) ?? null;
+    return display;
+  }
+
+  // ---- Details, pinning, deleting ----
+
+  /** Drafts never get here: their toolbar shows once they're saved */
+  openDetails(block: Block) {
+    this.openEvent(block.event);
   }
 
   openEvent(event: EventDisplayDetails): void {
     const originalEvent = { ...event };
     this.windowsService.openWindow(
       'edit-event',
-      {
-        date: this.parameters.date,
-        event,
-        isNewEvent: false,
-        neighbours: this.events,
-      } as EditEventParameters,
+      { date: this.parameters.date, event, isNewEvent: false, neighbours: this.events } as EditEventParameters,
       null,
       (updatedEvent: EventDisplayDetails) => {
-        // on SAVE
-        if (updatedEvent) {
-          // Follow the (possibly new) calendar's colour, unless the event has its own
-          if (!updatedEvent.colorId)
-            updatedEvent.colour = this.utilService.getCalendarColour(
-              updatedEvent.calendarId,
-              this.availableCalendars
-            );
-
-          // Update time display
-          const { isAllDay, startsBefore, endsAfter } = this.eventToDisplayEvent(updatedEvent);
-          updatedEvent.isAllDay = isAllDay;
-          updatedEvent.startsBefore = startsBefore;
-          updatedEvent.endsAfter = endsAfter;
-
-          // Already saved to Google by the editor; show it in the calendar now
-          this.parameters.onEventUpdated?.(updatedEvent);
-          this.sortEvents();
-        }
+        if (!updatedEvent) return;
+        // Follow the (possibly new) calendar's colour, unless the event has its own
+        if (!updatedEvent.colorId)
+          updatedEvent.colour = this.utilService.getCalendarColour(updatedEvent.calendarId, this.availableCalendars);
+        Object.assign(updatedEvent, this.eventToDisplayEvent(updatedEvent));
+        // Already saved to Google by the editor; show it in the calendar now
+        this.parameters.onEventUpdated?.(updatedEvent);
+        this.rebuild();
+        this.say('Saved', undefined, true);
       },
-      () => {
-        // on BACK
-        Object.assign(event, originalEvent);
-      }
+      () => Object.assign(event, originalEvent)
     );
   }
 
-  calendarName(event: Event): string {
-    const calendar = this.availableCalendars.find((c) => c.id === event.calendarId);
-    return calendar ? this.calendarService.getCalendarName(calendar) : '';
-  }
-
-  tryOpenEvent(event: EventDisplayDetails): void {
-    if (event.htmlLink) window.open(event.htmlLink, '_blank');
-  }
-
-  removeEvent(event: Event): void {
-    this.eventsToDelete.push(event);
-    this.events = this.events!.filter((e) => e.id !== event.id);
-  }
-
-  async saveChanges(): Promise<void> {
-    this.isSaving = true;
-    await this.calendarService.deleteEvents(this.eventsToDelete);
-    this.isSaving = false;
-    this.countdowns.unpin(...this.eventsToDelete.map((event) => event.id));
-
-    this.windowsService.closeWindow({
-      deletedEvents: this.eventsToDelete,
-      updatedEvents: [],
+  /** A timed event (its toolbar or the Delete key) or an all-day one (its chip) */
+  deleteEvent(event: EventDisplayDetails) {
+    this.selected = null;
+    this.forget(event);
+    const gone = this.sync(() => this.calendarService.deleteEvents([event]), () => this.show(event)).then(
+      () => (this.countdowns.unpin(event.id), true),
+      (e) => (this.failed(e, "Couldn't delete it from Google Calendar."), false)
+    );
+    // shortcut: undo makes a new event from the deleted one's title, times, place, notes and reminders; guests and
+    // repeats aren't brought back (Google's trash can't be reached through the API). Restore from Google if that matters.
+    this.saved('Event deleted', async () => {
+      this.show(event);
+      if (!(await gone)) return; // Never left Google
+      const again = await this.sync(() => this.calendarService.createEvent(event), () => this.forget(event));
+      const old = { ...event };
+      // The same object takes the copy's new id, so older undo steps that hold it change the copy
+      Object.assign(event, this.eventToDisplayEvent({ ...again, colour: again.colour || event.colour }));
+      // The calendar behind swaps the old one for it
+      this.parameters.onEventDeleted?.(old);
+      this.parameters.onEventUpdated?.(event);
+      this.rebuild();
     });
+  }
+
+  /** Takes an event off this panel and the calendar behind */
+  private forget(event: Event) {
+    this.events = this.events.filter((e) => e.id !== event.id);
+    this.parameters.onEventDeleted?.(event);
+    this.rebuild();
+  }
+
+  /** Puts an event back on this panel and the calendar behind (once, however often it's asked) */
+  private show(event: EventDisplayDetails) {
+    if (!this.events.some((e) => e.id === event.id)) this.events = [...this.events, event];
+    this.parameters.onEventUpdated?.(event);
+    this.rebuild();
+  }
+
+  // ---- Tasks ----
+
+  /** Ticks for the calendar's tasks, and the day's tasks it has no copy of (no time, or repeating) */
+  private async loadTasks() {
+    const day = this.dayKey;
+    try {
+      const dayTasks = await this.tasksService.day(this.parameters.date);
+      if (day !== this.dayKey) return;
+      const copied = new Set(this.tasks.map((t) => t.id));
+      this.untimedTasks = dayTasks.filter((t) => !copied.has(t.id));
+      this.taskDone = new Map([
+        ...this.tasks.filter((t) => t.id).map((t) => [t.id!, !!this.tasksService.isDone(t.id!)] as const),
+        ...this.untimedTasks.map((t) => [t.id, t.done] as const),
+      ]);
+    } catch (e) {
+      if (e === NEEDS_TASKS_ACCESS) this.askForTasksAccess();
+      else console.warn('Could not load tasks', e);
+    }
+  }
+
+  isDone(task: { id: string | null }): boolean {
+    return !!task.id && !!this.taskDone.get(task.id);
+  }
+
+  /** Two clicks when the name is hidden: the first shows it, the second ticks */
+  taskClick(task: Task) {
+    this.selected = null;
+    if (this.dragged) {
+      this.dragged = false;
+      return;
+    }
+    if (!task.fits && this.openTask !== task) this.openTask = task;
+    else this.toggleTask(task);
+  }
+
+  /** Google lets the calendar copy of your own task move (it's a focus-time event, on your own calendar) */
+  canMoveTask(task: Task): boolean {
+    const { canWrite, creator, organizer } = task.event;
+    return canWrite !== false && !!(creator?.self || organizer?.self || creator?.email === this.userService.emailAddress);
+  }
+
+  /** Dragging a task's tick up or down moves it, in SNAP steps; a press without moving is still a click */
+  taskDragStart(down: PointerEvent, task: Task) {
+    if (down.button !== 0 || !this.canMoveTask(task)) return;
+    // Touch: only once opened, so swiping over the gutter still scrolls the panel
+    if (down.pointerType === 'touch' && this.openTask !== task) return;
+    if (down.pointerType !== 'touch') down.preventDefault();
+    const column = this.host.nativeElement.querySelector('.lanes') as HTMLElement;
+    const [from, to] = this.shown;
+    const perMinute = column.getBoundingClientRect().height / (to - from);
+    const at0 = task.at;
+    let moved = false;
+    // Followed on the window, not by capturing the pointer: capturing would send a plain click to the row, not the tick
+    const target = window;
+
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId || (!moved && Math.abs(e.clientY - down.clientY) < 4)) return;
+      moved = true;
+      this.draggingTask = task;
+      const delta = Math.round((e.clientY - down.clientY) / perMinute / SNAP) * SNAP;
+      task.at = Math.min(to, Math.max(from, at0 + delta));
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      this.draggingTask = null;
+      if (!moved) return;
+      // The click that ends the drag may land on the row rather than the tick: only skip it if it comes straight away
+      this.dragged = true;
+      setTimeout(() => (this.dragged = false));
+      this.openTask = null;
+      if (task.at === at0) return this.layout();
+      this.saveTaskTime(task, at0);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  }
+
+  // shortcut: moves the task's calendar copy; whether Google Tasks takes the new time from it isn't documented
+  private saveTaskTime(task: Task, at0: number) {
+    const { event } = task;
+    const length = event.endMoment.diff(event.startMoment, 'minutes');
+    const before = [event.startMoment, event.endMoment];
+    const after = [this.dayStart.add(task.at, 'minutes'), this.dayStart.add(task.at + length, 'minutes')];
+    const set = ([start, end]: Moment[]) => {
+      [event.startMoment, event.endMoment] = [start, end];
+      this.rebuild();
+    };
+    task.at = at0; // set() rebuilds the tasks from the event's times
+    this.change(
+      `Task moved to ${this.time(after[0].diff(this.dayStart, 'minutes'))}`,
+      () => set(after),
+      () => set(before),
+      this.saveEvent(event),
+      "Couldn't move the task in Google Calendar."
+    );
+  }
+
+  toggleTask(task: Task | DayTask) {
+    const id = task.id;
+    if (!id) return;
+    const done = !this.isDone(task);
+    this.openTask = null;
+    if ('event' in task) {
+      this.flashedTask = task;
+      setTimeout(() => this.flashedTask === task && (this.flashedTask = null), 1300);
+    }
+    const date = this.parameters.date;
+    this.change(
+      done ? 'Task done' : 'Task not done',
+      () => this.taskDone.set(id, done),
+      () => this.taskDone.set(id, !done),
+      () => this.tasksService.setDone(id, date, !!this.taskDone.get(id)),
+      "Couldn't update the task in Google Tasks."
+    );
+  }
+
+  private askForTasksAccess() {
+    this.say('Ticking tasks needs access to Google Tasks.', { label: 'Allow', run: () => this.tasksService.allowAccess() });
   }
 }

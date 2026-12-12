@@ -113,8 +113,10 @@ const byZoom = (...stops: (number | maplibre.ExpressionSpecification)[]): maplib
   ...stops,
 ];
 const hovered: maplibre.ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
+/** A pin holding several stops' numbers is drawn bigger, by its 'scale' */
+const scaled = (size: number | maplibre.ExpressionSpecification): maplibre.ExpressionSpecification => ['*', ['get', 'scale'], size];
 /** A pin's size at a zoom; the one under the pointer in the list a little bigger */
-const pinSize = (size: number): maplibre.ExpressionSpecification => ['case', hovered, size * 1.35, size];
+const pinSize = (size: number) => scaled(['case', hovered, size * 1.35, size]);
 
 let library: Promise<typeof maplibre> | undefined;
 
@@ -227,7 +229,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
         pitchWithRotate: false,
       }));
       map.touchZoomRotate.disableRotation();
-      this.popup = new lib.Popup({ closeButton: false, offset: 14, maxWidth: '16rem' });
+      this.popup = new lib.Popup({ closeButton: false, offset: 18, maxWidth: '18rem', className: 'stop-popup-box' });
       // Pins and lines go on every look of the map: a new style starts bare
       map.on('style.load', () => {
         if (this.mapStyle === 'terrain') addHillshade(map);
@@ -276,6 +278,8 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       paint: {
         'line-color': PRIMARY,
         'line-width': byZoom(3, 2, 14, 5),
+        // Kept to the right of the way, like the arcs, so a road taken there and back shows as two lines
+        'line-offset': byZoom(3, 1, 14, 3),
         'line-opacity': ['case', ['get', 'loading'], 0.3, 0.8],
         'line-opacity-transition': { duration: 300 },
       },
@@ -287,7 +291,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       source: 'stops',
       paint: {
         'circle-color': PRIMARY,
-        'circle-radius': byZoom(3, 9, 8, 15, 13, 22, 17, 28),
+        'circle-radius': byZoom(3, scaled(9), 8, scaled(15), 13, scaled(22), 17, scaled(28)),
         'circle-opacity': ['case', hovered, 0.25, 0],
       },
     });
@@ -309,7 +313,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       // Numbers only once the pins are big enough to hold them
       minzoom: 6,
       layout: {
-        'text-field': ['to-string', ['get', 'n']],
+        'text-field': ['get', 'label'],
         'text-font': ['Noto Sans Bold'],
         'text-size': byZoom(6, 8, 13, 12, 17, 15),
         'text-allow-overlap': true,
@@ -339,7 +343,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private showPopup(stop: Stop) {
-    if (stop.at && this.map) this.popup?.setLngLat(stop.at).setDOMContent(popupContent(stop)).addTo(this.map);
+    if (stop.at && this.map) this.popup?.setLngLat(stop.at).setDOMContent(popupContent(this.atSamePlace(stop))).addTo(this.map);
   }
 
   private async load() {
@@ -466,7 +470,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   highlight(stop: Stop | null) {
     if (!this.ready || !this.map) return;
     if (this.hoveredPin) this.map.setFeatureState({ source: 'stops', id: this.hoveredPin }, { hover: false });
-    this.hoveredPin = stop?.at ? stop.n : undefined;
+    this.hoveredPin = stop?.at ? this.atSamePlace(stop)[0].n : undefined;
     if (this.hoveredPin) this.map.setFeatureState({ source: 'stops', id: this.hoveredPin }, { hover: true });
   }
 
@@ -595,27 +599,50 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     return !this.finding() && !this.stops.some((s) => s.at);
   }
 
+  /** The found stops at the same spot as this one, in order: they share one pin, named after the first */
+  private atSamePlace(stop: Stop) {
+    return this.stops.filter((s) => s.at && s.at.join() === stop.at?.join());
+  }
+
+  /** One pin per spot, numbered with every stop there ("2·5", "1–3") and grown to hold them */
   private pins(): maplibre.GeoJSONSourceSpecification['data'] {
+    const spots = new Map<string, Stop[]>();
+    for (const s of this.stops) if (s.at) spots.set(s.at.join(), [...(spots.get(s.at.join()) ?? []), s]);
     return {
       type: 'FeatureCollection',
-      features: this.stops.flatMap((s) =>
-        s.at
-          ? [{ type: 'Feature' as const, id: s.n, properties: { n: s.n }, geometry: { type: 'Point' as const, coordinates: s.at } }]
-          : []
-      ),
+      features: [...spots.values()].map((here) => {
+        const label = pinLabel(here.map((s) => s.n!));
+        return {
+          type: 'Feature' as const,
+          id: here[0].n,
+          // About a digit's width per character: a lone number fits the plain pin
+          properties: { n: here[0].n, label, scale: Math.max(1, 0.3 + 0.3 * label.length) },
+          geometry: { type: 'Point' as const, coordinates: here[0].at! },
+        };
+      }),
     };
   }
 
-  /** One line per leg: its path when found, else straight */
+  /**
+   * One line per leg within a day (or from a stay that runs into it): its path when found, else a gentle arc,
+   * bent further for each earlier leg between the same two pins so overlapping legs show apart
+   */
   private route(): maplibre.GeoJSONSourceSpecification['data'] {
     const placed = this.stops.filter((s) => s.at);
+    const seen: Record<string, number> = {};
     return {
       type: 'FeatureCollection',
-      features: placed.slice(1).map((to, i) => ({
-        type: 'Feature' as const,
-        properties: { routed: !!to.route, loading: !!to.loading },
-        geometry: { type: 'LineString' as const, coordinates: to.route?.path ?? [placed[i].at!, to.at!] },
-      })),
+      features: placed.slice(1).flatMap((to, i) => {
+        const from = placed[i];
+        if (from.day !== to.day && !this.hasLeg(to)) return [];
+        const pair = [from.at!.join(), to.at!.join()].sort().join('|');
+        const repeat = (seen[pair] = (seen[pair] ?? -1) + 1);
+        return [{
+          type: 'Feature' as const,
+          properties: { routed: !!to.route, loading: !!to.loading },
+          geometry: { type: 'LineString' as const, coordinates: to.route?.path ?? arc(from.at!, to.at!, 0.15 * (1 + repeat)) },
+        }];
+      }),
     };
   }
 
@@ -634,6 +661,31 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 }
 
 /** Puts a popover menu under the button that opens it (above when there's no room), lined up with its left or right edge; the button's popovertarget then shows it */
+/** Pin numbers as one label: "2·5", with three or more in a row as "1–3" */
+export function pinLabel(ns: number[]) {
+  const runs: number[][] = [];
+  for (const n of ns) {
+    const run = runs.at(-1);
+    if (run && n === run.at(-1)! + 1) run.push(n);
+    else runs.push([n]);
+  }
+  return runs.map((r) => (r.length > 2 ? `${r[0]}–${r.at(-1)}` : r.join('·'))).join('·');
+}
+
+/**
+ * A curve from a to b bowed to the right of the way by `bend` × its length, so a leg back the other way bows to the
+ * other side. shortcut: bends in plain lon/lat, so it squashes a little far from the equator; fine for an arc's look.
+ */
+export function arc(a: LonLat, b: LonLat, bend: number, steps = 16): LonLat[] {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const control: LonLat = [(a[0] + b[0]) / 2 + dy * bend, (a[1] + b[1]) / 2 - dx * bend];
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const [u, v, w] = [(1 - t) ** 2, 2 * (1 - t) * t, t ** 2];
+    return [u * a[0] + v * control[0] + w * b[0], u * a[1] + v * control[1] + w * b[1]] as LonLat;
+  });
+}
+
 function placeMenu(menu: HTMLElement, event: MouseEvent, align: 'left' | 'right') {
   const button = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const below = button.bottom + 4 + 190 < window.innerHeight;
@@ -646,21 +698,35 @@ function placeMenu(menu: HTMLElement, event: MouseEvent, align: 'left' | 'right'
   });
 }
 
-/** Built as nodes, so titles and places from the calendar are never read as HTML */
-function popupContent(stop: Stop) {
-  const box = document.createElement('div');
-  box.className = 'stop-popup';
-  for (const [tag, text] of [['strong', stop.when], ['div', stop.event.title], ['div', stop.place!]]) {
+/** Every stop at one pin, then their place once. Built as nodes, so titles and places from the calendar are never read as HTML */
+function popupContent(stops: Stop[]) {
+  const node = (tag: string, className: string, ...children: (Node | string)[]) => {
     const el = document.createElement(tag);
-    el.textContent = text;
-    box.append(el);
-  }
-  const link = Object.assign(document.createElement('a'), {
-    href: mapsUrl(stop.place!),
+    el.className = className;
+    el.append(...children);
+    return el;
+  };
+  // Lucide's own builder, sized to the text like the app's [appIcon]
+  const icon = (shape: lucide.IconNode, className = '') =>
+    lucide.createElement(shape, { width: '1em', height: '1em', class: className, 'aria-hidden': 'true' });
+  const place = stops[0].place!;
+  const link = Object.assign(node('a', '', icon(lucide.MapPinned, 'i-drop'), 'Open in Google Maps'), {
+    href: mapsUrl(place),
     target: '_blank',
     rel: 'noopener noreferrer',
-    textContent: 'Open in Google Maps',
   });
-  box.append(link);
-  return box;
+  return node(
+    'div',
+    'stop-popup',
+    ...stops.map((s) =>
+      node(
+        'div',
+        'stop',
+        node('span', 'number', String(s.n)),
+        node('div', 'details', node('div', 'when', ...(s.icon ? [icon(s.icon, 'i-still')] : []), s.when), node('div', 'title', s.event.title))
+      )
+    ),
+    node('div', 'place', icon(lucide.MapPin), place),
+    link
+  );
 }

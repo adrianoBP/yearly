@@ -1,92 +1,30 @@
-.sheet-header > div {
-  flex: 1;
+:host {
+  position: relative;
+  /* The events' z-indexes stay inside the panel, under the editor opened over it */
+  isolation: isolate;
+  /* Hour gutter: labels, then the task ticks */
+  --gutter: 2.75rem;
 }
 
 .day-nav {
   display: flex;
 }
 
-.events {
-  list-style: none;
-  padding: 0.25rem 0.5rem 0.5rem;
-}
-
-.event {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.55rem 0.4rem 0.55rem 0.6rem;
-  font-size: 0.9rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-@media (hover: hover) {
-  .event:hover {
-    background: var(--surface-2);
-  }
-}
-
-.swatch {
-  flex-shrink: 0;
-  width: 0.7rem;
-  aspect-ratio: 1;
-  margin-top: 0.3rem;
-  border-radius: 4px;
-}
-
-.swatch:hover {
-  outline: 2px solid var(--border);
-  outline-offset: 2px;
-}
-
-.info {
+.day-title {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
 }
 
-.title,
-.sub > span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.title {
-  font-weight: 550;
-}
-
-/* "All day · Calendar · Location" */
-.sub {
-  display: flex;
-  min-width: 0;
-  font-size: 0.78rem;
+.day-title small {
+  display: block;
+  font-size: 0.75rem;
   color: var(--text-muted);
-}
-
-.sub > span:not(:empty) + span:not(:empty)::before {
-  content: '·';
-  margin: 0 0.35rem;
-}
-
-.time {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 .icon-btn {
   width: 1.75rem;
   height: 1.75rem;
   font-size: 0.8rem;
-}
-
-.danger:hover:not(:disabled) {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .pin {
@@ -104,31 +42,776 @@
   transition: transform 0.25s var(--spring);
 }
 
-.locked {
+.danger:hover:not(:disabled) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+/* -- The day -- */
+.day {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 0.6rem 0.6rem 0.4rem;
+}
+
+/* The day slides in from the side it came from */
+.next {
+  animation: day-next 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.prev {
+  animation: day-prev 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes day-next {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+@keyframes day-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5rem);
+  }
+}
+
+.all-day {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0 0 0.5rem calc(var(--gutter) - 0.4rem);
+}
+
+/* An all-day event: its name opens the editor, the bin (your own events) deletes it */
+.chip-event {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-size: 0.78rem;
+  font-weight: 550;
+  color: var(--text);
+  background: color-mix(in srgb, var(--c) 18%, var(--surface));
+  border-radius: 999px;
+  transition: background-color 0.15s, transform 0.2s var(--spring);
+}
+
+.chip-event:hover {
+  background: color-mix(in srgb, var(--c) 28%, var(--surface));
+}
+
+.chip-event:active {
+  transform: scale(0.96);
+}
+
+.chip-open {
+  min-width: 0;
+  padding: 0.2rem 0.6rem;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.chip-delete {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin: 0 0.15rem 0 -0.35rem;
   color: var(--text-faint);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.chip-delete:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.chip-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.2rem 0.6rem 0.2rem 0.35rem;
+  font-size: 0.78rem;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  transition: background-color 0.15s, transform 0.2s var(--spring);
+}
+
+.chip-task:hover {
+  background: var(--surface-2);
+}
+
+.chip-task:active {
+  transform: scale(0.96);
+}
+
+/* Shown in full here, unlike the timeline's labels that open on a click */
+.chip-task .label {
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+}
+
+/* All 24 hours fill the panel; phones scroll it once the hours get too short to use */
+.grid {
+  position: relative;
+  flex: 1 0 30rem;
+  /* Hours outside the range sit beyond the edges; clipped so they don't make the panel scroll */
+  overflow: clip;
+  overflow-clip-margin: 0.5rem;
+}
+
+/* Hours left out: 00:00 – 06:00 above, 22:00 – 24:00 below; a click shows the whole day */
+.band {
+  flex-shrink: 0;
+  height: 1.4rem;
+  margin: 0 0 0.35rem var(--gutter);
+  font-size: 0.7rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-sm);
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--surface-2) 5px 10px);
+  overflow: hidden;
+  transition:
+    height 0.3s var(--spring),
+    margin 0.3s,
+    opacity 0.2s,
+    color 0.15s;
+}
+
+.band:hover {
+  color: var(--text-muted);
+}
+
+.grid + .band {
+  margin: 0.35rem 0 0 var(--gutter);
+}
+
+.band.gone {
+  height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc((var(--h) * 60 - var(--r0)) * 100% / var(--rl));
+  height: 0;
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s;
+}
+
+.hour.out {
+  opacity: 0;
+}
+
+.hour::after {
+  content: '';
+  position: absolute;
+  left: var(--gutter);
+  right: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hour span {
+  position: absolute;
+  left: 0;
+  width: 1.1rem;
+  transform: translateY(-50%);
+  text-align: right;
+  font-size: 0.68rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.lanes {
+  position: absolute;
+  inset: 0 0 0 var(--gutter);
+  cursor: crosshair;
+}
+
+/* -- Events -- */
+.block {
+  position: absolute;
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  /* At least one line of text (MIN_BLOCK_REM in the component lays events out by this) */
+  height: max(calc(var(--d) * 100% / var(--rl) - 2px), 1.3rem);
+  left: calc(var(--lane) * 100% / var(--lanes));
+  width: calc(100% / var(--lanes) - 3px);
+  /* Title and time share a line, the time wrapping below when the title needs the room */
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: 0.4rem;
+  padding: 0.1rem 0.4rem 0.1rem 0.65rem;
+  overflow: hidden;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: var(--text);
+  background: color-mix(in srgb, var(--c) 16%, var(--surface));
+  border-radius: var(--radius-sm);
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  cursor: pointer;
+  z-index: 2;
+  transition:
+    top 0.22s var(--spring),
+    height 0.22s var(--spring),
+    left 0.3s ease,
+    width 0.3s ease,
+    transform 0.2s var(--spring),
+    box-shadow 0.2s,
+    outline-color 0.2s,
+    background-color 0.15s,
+    opacity 0.2s;
+  animation: rise-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 40ms) both;
+}
+
+/* The event's own colour runs down its left edge */
+.block::before {
+  content: '';
+  position: absolute;
+  left: 0.2rem;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--c);
+}
+
+.block:hover {
+  background: color-mix(in srgb, var(--c) 24%, var(--surface));
+}
+
+.block.movable {
+  cursor: grab;
+}
+
+.block.selected {
+  outline-color: var(--c);
+  z-index: 3;
+  /* Selected, a touch drags it rather than scrolling the panel */
+  touch-action: none;
+}
+
+.block:focus-visible {
+  outline-color: var(--primary);
+}
+
+.block.dragging {
+  cursor: grabbing;
+  transform: scale(1.02);
+  box-shadow: var(--shadow-lg);
+  z-index: 4;
+  /* Follows the pointer step by step, without the overshoot */
+  transition:
+    top 0.08s ease-out,
+    height 0.08s ease-out,
+    left 0.3s ease,
+    width 0.3s ease,
+    transform 0.2s var(--spring),
+    box-shadow 0.2s;
+}
+
+/* Carries on from yesterday or into tomorrow */
+.block.cut-top {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.block.cut-bottom {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.block.draft {
+  animation: grow 0.35s var(--spring) both;
+  transform-origin: top;
+}
+
+/* Fades while Google saves it (a transition: swapping the animation would replay the entrance) */
+.block.ghost {
+  border: 1.5px dashed var(--c);
+  animation: none;
+  transition: none;
+}
+
+/* A new event waiting for Google's id: shown as made, only the hand says it can't be grabbed yet */
+.block.saving {
+  cursor: progress;
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+}
+
+.title {
+  max-width: 100%;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.time {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Where, on its own line: only once the event is tall enough for three lines (the block queries its own size) */
+.block {
+  container-type: size;
+}
+
+.place {
+  display: none;
+  flex-basis: 100%;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (min-height: 3.2rem) {
+  .place {
+    display: block;
+  }
+}
+
+.title-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.title-input::placeholder {
+  color: color-mix(in srgb, var(--c) 45%, var(--text-muted));
+  font-weight: 500;
+}
+
+/* Typing in place: no field chrome (the app's focus ring read as a grey underline here), just the event's own
+   colour on the caret and the selection; the selected outline already says which event it is */
+.title-input,
+.title-input:focus {
+  flex: 1 1 5rem;
+  width: auto;
+  box-shadow: none;
+  caret-color: var(--c);
+}
+
+.title-input::selection {
+  background: color-mix(in srgb, var(--c) 30%, transparent);
+}
+
+/* Drag the bottom edge to change the length */
+.grip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.5rem;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.grip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 1.1rem;
+  height: 3px;
+  margin-left: -0.55rem;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.block:hover .grip::after,
+.block.selected .grip::after {
+  opacity: 0.7;
+}
+
+/* Details, pin and delete float over the selected event's top right corner */
+.actions {
+  position: absolute;
+  left: calc((var(--lane) + 1) * 100% / var(--lanes) - 3px);
+  translate: -100% 0;
+  top: max(0px, calc((var(--s) - var(--r0)) * 100% / var(--rl) - 2.1rem));
+  display: flex;
+  gap: 0.1rem;
+  padding: 0.15rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  z-index: 6;
+  cursor: default;
+  animation: pop-in 0.25s var(--spring) both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+}
+
+/* -- Now: a thin, faint line over the events (names still read through it), a dot in the gutter -- */
+.now {
+  position: absolute;
+  left: var(--gutter);
+  right: 0;
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  height: 0;
+  border-top: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  /* Over the events, under their toolbar and the tasks */
+  z-index: 5;
+  pointer-events: none;
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.now::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: -3.5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* -- Tasks: a tick in the gutter and a dashed line behind the events -- */
+.task-line {
+  position: absolute;
+  left: var(--gutter);
+  right: 0;
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  border-top: 1px dashed var(--text-faint);
+  z-index: 1;
+  pointer-events: none;
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s, border-color 0.2s;
+}
+
+.task-line.done {
+  opacity: 0.35;
+}
+
+.task {
+  position: absolute;
+  left: 1.3rem;
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  display: flex;
+  align-items: center;
+  height: 1.25rem;
+  padding: 0 0.15rem;
+  transform: translateY(-50%);
+  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  z-index: 7;
+  transition:
+    top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.2s,
+    box-shadow 0.2s,
+    padding 0.25s var(--spring);
+}
+
+.task-line:has(+ .task:is(.open, .dragging)) {
+  border-color: var(--text-muted);
+}
+
+/* Your own tasks can be dragged to another time */
+.task.movable {
+  cursor: grab;
+}
+
+/* Touch: once opened, a swipe on it drags it rather than scrolling the panel */
+.task.movable.open {
+  touch-action: none;
+}
+
+/* Follows the pointer straight away, with its name and time showing */
+.task.dragging,
+.task-line:has(+ .task.dragging) {
+  transition: none;
+}
+
+.task.dragging {
+  padding-right: 0.55rem;
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+  cursor: grabbing;
+  z-index: 8;
+}
+
+.task.fits {
+  padding-right: 0.4rem;
+}
+
+/* Opened over the events: on its own chip, the box ringed to say the next click ticks */
+.task.open:not(.fits) {
+  padding-right: 0.55rem;
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+  z-index: 8;
+}
+
+.task.open:not(.fits) .tick {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  transform: scale(1.1);
+}
+
+.tick {
+  display: grid;
+  place-items: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+  color: #fff;
+  background: var(--surface);
+  border: 1.5px solid var(--text-muted);
+  border-radius: 5px;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s var(--spring);
+}
+
+.tick:hover:not(:disabled) {
+  transform: scale(1.15);
+}
+
+.tick:disabled {
+  border-style: dashed;
   cursor: default;
 }
 
-.section {
-  margin-top: 0.75rem;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 600;
+.tick svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  transition: stroke-dashoffset 0.3s ease 0.05s;
+}
+
+/* Ticked: the box fills and the tick draws itself */
+.done .tick {
+  background: var(--primary);
+  border-color: var(--primary);
+  animation: tick-pop 0.35s var(--spring);
+}
+
+.done .tick svg {
+  stroke-dashoffset: 0;
+}
+
+@keyframes tick-pop {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+.label {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  opacity: 0;
+  transition:
+    max-width 0.3s var(--spring),
+    opacity 0.2s,
+    margin 0.3s;
+}
+
+.label .at {
+  margin-right: 0.35rem;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.section:first-child {
-  margin-top: 0;
+.task:is(.fits, .open, .dragging) .label {
+  max-width: 14rem;
+  margin-left: 0.4rem;
+  opacity: 1;
 }
 
-.empty {
-  padding: 2rem 0.5rem;
-  text-align: center;
+.done .label {
   color: var(--text-muted);
+  text-decoration: line-through;
 }
 
-.pending {
-  margin-right: auto;
-  font-size: 0.85rem;
+/* -- The corner pill: over the last hour, above the night band, so the day never moves -- */
+.corner {
+  position: absolute;
+  right: 1rem;
+  /* Above the bottom band (its height and margin, and the day's padding) */
+  bottom: 2.6rem;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - var(--gutter) - 1.5rem);
+  height: 1.7rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px -4px rgb(0 0 0 / 0.15);
+  z-index: 8;
+  opacity: 0;
+  transform: translateY(0.4rem) scale(0.95);
+  transform-origin: right center;
+  pointer-events: none;
+  transition:
+    opacity 0.18s,
+    transform 0.3s var(--spring),
+    bottom 0.3s var(--spring);
+}
+
+.corner.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* The whole day shown: no band below to clear */
+.corner.low {
+  bottom: 1rem;
+}
+
+.msg {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.msg:not(:empty) {
+  padding: 0 0.7rem;
+}
+
+/* Each message slides up as it comes */
+.msg > * {
+  animation: msg-in 0.3s var(--spring);
+}
+
+.msg.bad {
   color: var(--danger);
+}
+
+.msg .text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Saved: a tick that pops in with the message */
+.msg .ok {
+  flex-shrink: 0;
+  color: var(--primary);
+  animation: tick-pop 0.35s var(--spring);
+}
+
+/* Allow: a quiet link */
+.link {
+  flex-shrink: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.3rem);
+  }
+}
+
+/* Undo: stays while there's a change to undo; set off from a message by a hairline */
+.undo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 0 0.7rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.msg:not(:empty) + .undo {
+  border-left: 1px solid var(--border-subtle);
+  border-radius: 0 999px 999px 0;
+}
+
+.undo:hover {
+  background: var(--primary-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block,
+  .block.draft,
+  .next,
+  .prev {
+    animation: none;
+  }
+}
+
+/* The first and last hour shown: a touch stronger, so the day's edges read at a glance */
+.hour.edge span {
+  color: var(--text-muted);
+  font-weight: 600;
 }

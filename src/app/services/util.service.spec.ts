@@ -16,4 +16,9 @@ describe('canEditEvent', () => {
     expect(canEditEvent(ev({ canWrite: false, creator: { email: 'x' }, isGroupCalendar: true }), me)).toBeFalse();
     expect(canEditEvent(ev({ canWrite: true, creator: { email: 'x' }, isGroupCalendar: true }), me)).toBeTrue();
   });
+
+  it("knows your own events before your email has loaded, from Google's self flag", () => {
+    expect(canEditEvent(ev({ creator: { email: me, self: true } }), '')).toBeTrue();
+    expect(canEditEvent(ev({ creator: { email: 'x' } }), '')).toBeFalse();
+  });
 });

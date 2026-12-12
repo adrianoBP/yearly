@@ -52,7 +52,7 @@ export const appConfig: ApplicationConfig = {
     {
       provide: 'googleLoginScopes',
       useValue:
-        'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata',
+        'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/tasks',
     },
     provideRouter(routes, withPreloading(PreloadAllModules), withViewTransitions()),
     // A sign-in coming back from Google finishes before the first page is picked, so it opens on the calendar
