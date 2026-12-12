@@ -108,7 +108,7 @@ export const canEditEvent = (event: Event, email: string) =>
   event.eventType === 'default' &&
   event.canWrite !== false &&
   // self: Google's own "that's you", which holds even when the email hasn't loaded (it loads in the background)
-  (event.creator?.self || event.creator?.email === email || event.isGroupCalendar);
+  !!(event.creator?.self || event.creator?.email === email || event.isGroupCalendar);
 
 /** Google copies timed Google Tasks into the calendar as focus-time events that link back to the task */
 export const isTask = (event: Pick<Event, 'eventType' | 'description'>) =>
