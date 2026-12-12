@@ -783,7 +783,7 @@ export class HomeComponent {
     // An event over New Year is in both years' lists
     const byId = new Map([...this.yearCache.values()].flat().map((e) => [e.id, e]));
     byId.delete(TEMP_EVENT_ID);
-    this.windowsService.openWindow('route-map', { date, events: [...byId.values()] }, side);
+    this.windowsService.openWindow('route-map', { date, events: [...byId.values()].filter((e) => !isTask(e)) }, side);
   }
 
   openYearReview() {
