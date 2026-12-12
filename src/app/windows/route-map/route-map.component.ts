@@ -353,16 +353,21 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       const start = toDateKey(event.startMoment.toDate());
       const day = start < this.from ? this.from : start;
       // A flight with its route is a pin per airport (take-off, any layovers, landing); the lines between them are the flight
-      const route = findFlight(`${event.title} ${event.location ?? ''} ${event.description ?? ''}`)?.route ?? [];
-      if (route.length > 1) {
-        const last = route.length - 1;
+      const flight = findFlight(`${event.title} ${event.location ?? ''} ${event.description ?? ''}`);
+      const route = flight?.route ?? [];
+      if (flight && (route.length > 1 || flight.to)) {
+        // Where it left from unknown ("Flight to Edinburgh"): its one airport is a later one, reached by the flight
+        const offset = flight.from ? 0 : 1;
         return route.map((airport, i) => ({
           event,
-          key: i ? `${event.id}:${i}` : event.id,
+          key: i + offset ? `${event.id}:${i + offset}` : event.id,
           day,
           // Only the event's start and end are known: layovers say where, not when
-          when: !i ? at(event.startMoment, `Departs ${airport.code}`) : i === last ? at(event.endMoment, `Lands ${airport.code}`) : `Via ${airport.code}`,
-          icon: !i ? lucide.PlaneTakeoff : i === last ? lucide.PlaneLanding : undefined,
+          when:
+            airport === flight.from ? at(event.startMoment, `Departs ${airport.code}`)
+            : airport === flight.to ? at(event.endMoment, `Lands ${airport.code}`)
+            : `Via ${airport.code}`,
+          icon: airport === flight.from ? lucide.PlaneTakeoff : airport === flight.to ? lucide.PlaneLanding : undefined,
           place: `${airport.name} Airport`,
           n: ++pin,
           at: null,
@@ -520,9 +525,11 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Null when there's no way by this mode (across a sea, no transit timetable that day) or the leg starts with a flight
-   * pinned at one place; from a flight's landing airport (a key past the event's id) onwards is an ordinary way
+   * pinned at one place, or ends at a flight's later airport (a key past the event's id: it's flown to);
+   * from a flight's landing airport onwards is an ordinary way
    */
   private path(from: Stop, to: Stop, mode: TravelMode): Promise<Route | null> {
+    if (to.key !== to.event.id) return Promise.resolve(null);
     if (from.key === from.event.id && findFlight(`${from.event.title} ${from.event.location ?? ''}`)) return Promise.resolve(null);
     const [a, b] = [from.at!, to.at!];
     if (mode === 'transit') {

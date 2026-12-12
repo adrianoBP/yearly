@@ -6,11 +6,12 @@
       <p class="heading">{{ flight.flight }} · {{ flight.airline }}</p>
       @if (flight.route.length) {
         <p class="muted">
+          @if (!flight.from) { ? → }
           @for (airport of flight.route; track $index) {
             @if (!$first) { → }
             {{ airport.code }} {{ airport.name }}
           }
-          @if (flight.route.length === 1) { → ? }
+          @if (!flight.to) { → ? }
         </p>
       }
 

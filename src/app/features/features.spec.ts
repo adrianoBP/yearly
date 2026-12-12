@@ -59,6 +59,21 @@ describe('findFlight', () => {
     expect(findFlight('FR 12 MON-FRI STN CIA')!.route.map((a) => a.code)).toEqual(['STN', 'CIA']);
   });
 
+  it('finds airports by name when there are no codes, "to" one last', () => {
+    const codes = (text: string) => findFlight(text)!.route.map((a) => a.code);
+    expect(codes('Flight to Edinburgh RK1132 Bournemouth Airport')).toEqual(['BOH', 'EDI']);
+    expect(codes('RK1132 Bournemouth to Edinburgh')).toEqual(['BOH', 'EDI']);
+    expect(codes('FR 1 to Edinburgh from London Stansted via Dublin')).toEqual(['STN', 'EDI']);
+    expect(codes('Have a nice flight FR 1')).toEqual([]);
+    // Only where it lands is known
+    const to = findFlight('Flight to Edinburgh [RK1132]')!;
+    expect([to.from?.code, to.to?.code]).toEqual([undefined, 'EDI']);
+    const from = findFlight('Flight from Edinburgh [RK1132]')!;
+    expect([from.from?.code, from.to?.code]).toEqual(['EDI', undefined]);
+    // Codes still win
+    expect(codes('FR 1 to Edinburgh BOH-GLA')).toEqual(['BOH', 'GLA']);
+  });
+
   it('ignores lower-case look-alikes unless the text says flight', () => {
     expect(findFlight('dinner at 7')).toBeNull();
     expect(findFlight('flight ba2490 home')!.flight).toBe('BA 2490');
