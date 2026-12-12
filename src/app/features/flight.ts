@@ -53,15 +53,20 @@ export interface FlightInfo {
   /** e.g. "FR 1234" */
   flight: string;
   airline: string;
+  /** Every airport in order: where it leaves from, any layovers or stopovers, where it lands */
+  route: Airport[];
   from?: Airport;
+  /** The final destination */
   to?: Airport;
   /** Public tracking page, no key needed */
   trackUrl: string;
 }
 
 const FLIGHT = /\b([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})\b/g;
+// Airport codes joined by dashes: BOH-EDI, or BOH-AMS-EDI with a layover
+const ROUTE = /\b[A-Z]{3}(?:\s?[-–]\s?[A-Z]{3})+\b/g;
 
-/** Finds a known airline's flight number, plus any known airport codes, in the event's text */
+/** Finds a known airline's flight number, plus its airports, in the event's text */
 export function findFlight(text: string): FlightInfo | null {
   // Lower-case codes only count next to the word "flight", so "dinner at 7" isn't Royal Air Maroc's AT 7
   const candidates = [...text.matchAll(FLIGHT)];
@@ -70,15 +75,19 @@ export function findFlight(text: string): FlightInfo | null {
   if (!match) return null;
 
   const [code, number] = [match[1], match[2]];
-  const airports = [...new Set(text.match(/\b[A-Z]{3}\b/g) ?? [])]
-    .filter((c) => AIRPORTS[c])
-    .map((c) => ({ code: c, name: AIRPORTS[c] }));
+  // A dashed route of known airports wins (only it can say where the layovers are, and in which order);
+  // else the first two known codes anywhere, e.g. in a booking email's text. All known, so "MON-FRI" is no route.
+  const route =
+    [...text.matchAll(ROUTE)].map((m) => m[0].match(/[A-Z]{3}/g)!).find((codes) => codes.every((c) => AIRPORTS[c])) ??
+    [...new Set(text.match(/\b[A-Z]{3}\b/g) ?? [])].filter((c) => AIRPORTS[c]).slice(0, 2);
+  const airports = route.map((c) => ({ code: c, name: AIRPORTS[c] }));
 
   return {
     flight: `${code} ${number}`,
     airline: AIRLINES[code],
+    route: airports,
     from: airports[0],
-    to: airports[1],
+    to: airports.length > 1 ? airports[airports.length - 1] : undefined,
     trackUrl: `https://www.flightradar24.com/data/flights/${(code + number).toLowerCase()}`,
   };
 }

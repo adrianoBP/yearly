@@ -60,7 +60,8 @@ export class UtilService {
     event: GoogleCalendarEvent,
     backgroundColor: string,
     calendarId: string,
-    defaultReminders: GoogleReminder[] = []
+    defaultReminders: GoogleReminder[] = [],
+    canWrite = true
   ): Event {
     // dateTime carries its UTC offset, so moment parses it straight into local time
     const startMoment = moment(event.start.date ?? event.start.dateTime);
@@ -79,6 +80,7 @@ export class UtilService {
       htmlLink: event.htmlLink,
 
       calendarId: calendarId,
+      canWrite,
       reminders: popupMinutes(event.reminders?.useDefault === false ? event.reminders.overrides : defaultReminders),
       googleReminders: event.reminders,
 
@@ -97,9 +99,15 @@ export class UtilService {
 export const popupMinutes = (reminders: GoogleReminder[] = []) =>
   reminders.filter((r) => r.method === 'popup').map((r) => r.minutes);
 
-/** Only the user's own normal events, or events on shared group calendars, can be changed */
+/** Google's "Make changes…" sharing levels; "See all event details" and "See only free/busy" are read-only */
+export const isWritableCalendar = (calendar: { accessRole: string }) =>
+  calendar.accessRole === 'owner' || calendar.accessRole === 'writer';
+
+/** Only the user's own normal events, or events on shared group calendars, on calendars they may change */
 export const canEditEvent = (event: Event, email: string) =>
-  event.eventType === 'default' && (event.creator?.email === email || event.isGroupCalendar);
+  event.eventType === 'default' &&
+  event.canWrite !== false &&
+  (event.creator?.email === email || event.isGroupCalendar);
 
 /** Google copies timed Google Tasks into the calendar as focus-time events that link back to the task */
 export const isTask = (event: Event) =>

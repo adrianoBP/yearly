@@ -1,0 +1,93 @@
+:host {
+  display: flex;
+  min-width: 0;
+}
+
+/* Field styled like the date picker's */
+.time-field {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 2.1rem;
+  padding: 0 0.6rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.time-field:hover:not(:disabled) {
+  border-color: var(--text-faint);
+}
+
+.time-field:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.time-field:disabled {
+  color: var(--text-muted);
+  background: var(--surface-2);
+}
+
+/* List of quarter hours (top layer via the Popover API) */
+.times {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: 13.5rem;
+  padding: 0.3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A scrollbar squares off the rounded corners; the list opens at the current time and scrolls by wheel, touch and keys */
+  scrollbar-width: none;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+}
+
+.times:popover-open {
+  animation: times-in 0.14s ease-out;
+}
+
+@keyframes times-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.slot {
+  padding: 0.38rem 0.6rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.slot:hover {
+  background: var(--surface-2);
+}
+
+.slot.active {
+  background: var(--primary-soft);
+}
+
+.slot[aria-selected='true'] {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .times:popover-open {
+    animation: none;
+  }
+}

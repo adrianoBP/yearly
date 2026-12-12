@@ -20,6 +20,12 @@ export interface RouteMapParameters extends WindowParameters {
 
 interface Stop {
   event: Event;
+  /** The event's id (route choices are saved under it); a flight's later airports add ':1', ':2'… */
+  key: string;
+  /** Where it is: the event's location, or one of a flight's airports */
+  place?: string;
+  /** Beside its time: take-off or landing, for a flight's first and last airports */
+  icon?: lucide.IconNode;
   /** The day it's on in the view (the first day for one that started earlier), whose route choices its leg follows */
   day: string;
   when: string;
@@ -342,16 +348,28 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     this.framed = false;
     this.popup?.remove();
     let pin = 0;
-    this.stops = itinerary(this.parameters.events, this.from, this.to).map((event) => {
-      const placed = !!event.location?.trim();
+    const at = (time: moment.Moment, what: string) => `${oneDay ? '' : time.format('ddd D MMM') + ', '}${time.format('HH:mm')} · ${what}`;
+    this.stops = itinerary(this.parameters.events, this.from, this.to).flatMap((event): Stop[] => {
       const start = toDateKey(event.startMoment.toDate());
-      return {
-        event,
-        day: start < this.from ? this.from : start,
-        when: this.when(event, oneDay),
-        n: placed ? ++pin : undefined,
-        at: placed ? null : undefined,
-      };
+      const day = start < this.from ? this.from : start;
+      // A flight with its route is a pin per airport (take-off, any layovers, landing); the lines between them are the flight
+      const route = findFlight(`${event.title} ${event.location ?? ''} ${event.description ?? ''}`)?.route ?? [];
+      if (route.length > 1) {
+        const last = route.length - 1;
+        return route.map((airport, i) => ({
+          event,
+          key: i ? `${event.id}:${i}` : event.id,
+          day,
+          // Only the event's start and end are known: layovers say where, not when
+          when: !i ? at(event.startMoment, `Departs ${airport.code}`) : i === last ? at(event.endMoment, `Lands ${airport.code}`) : `Via ${airport.code}`,
+          icon: !i ? lucide.PlaneTakeoff : i === last ? lucide.PlaneLanding : undefined,
+          place: `${airport.name} Airport`,
+          n: ++pin,
+          at: null,
+        }));
+      }
+      const place = event.location?.trim() || undefined;
+      return [{ event, key: event.id, day, when: this.when(event, oneDay), place, n: place ? ++pin : undefined, at: place ? null : undefined }];
     });
     // Each day's route choices as last saved here or on another device; straight lines until something is picked
     this.dayModes = {};
@@ -361,7 +379,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
     // One at a time: OpenStreetMap's geocoder asks for no more than a request a second (lookups are cached)
     for (const stop of this.stops.filter((s) => s.n)) {
-      const place = await this.weatherService.geocode(stop.event.location!).catch(() => null);
+      const place = await this.weatherService.geocode(stop.place!).catch(() => null);
       if (run !== this.run) return;
       stop.at = place ? [place.lon, place.lat] : undefined;
       if (place) this.draw();
@@ -388,8 +406,8 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private saveRoutes(day: string) {
     const legs = { ...this.sync.routesFor(day)?.legs };
     for (const s of this.stops.filter((s) => s.day === day)) {
-      if (s.mode) legs[s.event.id] = s.mode;
-      else delete legs[s.event.id];
+      if (s.mode) legs[s.key] = s.mode;
+      else delete legs[s.key];
     }
     this.sync.saveRoutes(day, { mode: this.dayModes[day] ?? 'line', legs });
     this.choicesAt[day] = this.sync.routesFor(day)!.at;
@@ -412,7 +430,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private applyChoices(day: string) {
     const saved = this.sync.routesFor(day);
     this.dayModes[day] = saved?.mode ?? 'line';
-    this.stops.filter((s) => s.day === day).forEach((s) => (s.mode = saved?.legs[s.event.id]));
+    this.stops.filter((s) => s.day === day).forEach((s) => (s.mode = saved?.legs[s.key]));
     if (saved) this.choicesAt[day] = saved.at;
   }
 
@@ -463,19 +481,20 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
   /**
    * A pin with a pin before it on its own day, as that day alone would show it: the pin before's event still runs then
-   * (a hotel from the night before). A night's jump between two days stays a straight line.
+   * (a hotel from the night before). A night's jump between two days stays a straight line, and so does a flight
+   * between its two airports.
    */
   hasLeg(stop: Stop) {
     const placed = this.stops.filter((s) => s.at);
     const before = placed[placed.indexOf(stop) - 1];
-    return !!stop.at && !!before && before.event.endMoment.isAfter(moment(stop.day));
+    return !!stop.at && !!before && before.event !== stop.event && before.event.endMoment.isAfter(moment(stop.day));
   }
 
   /** Google Maps directions for the leg that ends at this stop */
   legDirections(stop: Stop) {
     const placed = this.stops.filter((s) => s.at);
     const from = placed[placed.indexOf(stop) - 1];
-    return directionsUrl(from.event.location!, stop.event.location!, this.legMode(stop));
+    return directionsUrl(from.place!, stop.place!, this.legMode(stop));
   }
 
   /**
@@ -499,9 +518,12 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     this.routing = false;
   }
 
-  /** Null when there's no way by this mode (across a sea, no transit timetable that day) or the leg starts with a flight */
+  /**
+   * Null when there's no way by this mode (across a sea, no transit timetable that day) or the leg starts with a flight
+   * pinned at one place; from a flight's landing airport (a key past the event's id) onwards is an ordinary way
+   */
   private path(from: Stop, to: Stop, mode: TravelMode): Promise<Route | null> {
-    if (findFlight(`${from.event.title} ${from.event.location ?? ''}`)) return Promise.resolve(null);
+    if (from.key === from.event.id && findFlight(`${from.event.title} ${from.event.location ?? ''}`)) return Promise.resolve(null);
     const [a, b] = [from.at!, to.at!];
     if (mode === 'transit') {
       // Leaving when the earlier event ends (or the next starts, after an all-day one)
@@ -621,13 +643,13 @@ function placeMenu(menu: HTMLElement, event: MouseEvent, align: 'left' | 'right'
 function popupContent(stop: Stop) {
   const box = document.createElement('div');
   box.className = 'stop-popup';
-  for (const [tag, text] of [['strong', stop.when], ['div', stop.event.title], ['div', stop.event.location!]]) {
+  for (const [tag, text] of [['strong', stop.when], ['div', stop.event.title], ['div', stop.place!]]) {
     const el = document.createElement(tag);
     el.textContent = text;
     box.append(el);
   }
   const link = Object.assign(document.createElement('a'), {
-    href: mapsUrl(stop.event.location!),
+    href: mapsUrl(stop.place!),
     target: '_blank',
     rel: 'noopener noreferrer',
     textContent: 'Open in Google Maps',

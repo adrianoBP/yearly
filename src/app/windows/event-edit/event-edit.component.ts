@@ -10,9 +10,10 @@ import { CalendarService } from '../../services/api/calendar.service';
 import { GoogleCalendar } from '../../services/google/calendar.service';
 import { SettingsService } from '../../services/settings.service';
 import { UserService } from '../../services/api/user.service';
-import { UtilService, popupMinutes } from '../../services/util.service';
+import { UtilService, isWritableCalendar, popupMinutes } from '../../services/util.service';
 import { WindowParameters, WindowsService } from '../windows.service';
 import { DatePickerComponent } from '../../shared/date-picker/date-picker.component';
+import { TimePickerComponent } from '../../shared/time-picker/time-picker.component';
 import { EventExtrasComponent } from './event-extras/event-extras.component';
 import { FeaturesService } from '../../services/features.service';
 import { parseEventText } from '../../features/text-event';
@@ -33,7 +34,7 @@ export interface EditEventParameters extends WindowParameters {
 
 @Component({
   selector: 'app-event-edit',
-  imports: [FormsModule, IconComponent, DatePickerComponent, EventExtrasComponent],
+  imports: [FormsModule, IconComponent, DatePickerComponent, TimePickerComponent, EventExtrasComponent],
   templateUrl: './event-edit.component.html',
   styleUrl: './event-edit.component.css',
 })
@@ -113,7 +114,7 @@ export class EventEditComponent {
     return (await this.calendarService.getCalendars()).filter(
       (calendar) =>
         (allowedCalendars.length == 0 || allowedCalendars.includes(calendar.id)) &&
-        (calendar.accessRole === 'owner' || calendar.accessRole === 'writer')
+        isWritableCalendar(calendar)
     );
   }
 

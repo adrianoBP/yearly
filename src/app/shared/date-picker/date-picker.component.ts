@@ -19,6 +19,17 @@ export function fromDateKey(key: string | null | undefined): Date | null {
   return match ? new Date(+match[1], +match[2] - 1, +match[3]) : null;
 }
 
+/** Puts a popover below its trigger, or above it when there's no room; kept inside the window */
+export function placePopover(trigger: HTMLElement, popover: HTMLElement) {
+  const anchor = trigger.getBoundingClientRect();
+  const { width, height } = popover.getBoundingClientRect();
+  const left = Math.min(Math.max(8, anchor.left), innerWidth - width - 8);
+  const below = anchor.bottom + 6;
+  const top = below + height > innerHeight - 8 ? Math.max(8, anchor.top - 6 - height) : below;
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
 interface DayCell {
   key: string;
   day: number;
@@ -122,20 +133,8 @@ export class DatePickerComponent {
     this.buildCells();
     this.cdr.detectChanges(); // render the month before measuring and focusing
     this.popover.nativeElement.showPopover();
-    this.position();
+    placePopover(this.trigger.nativeElement, this.popover.nativeElement);
     this.focusActiveDay();
-  }
-
-  /** Below the trigger, or above it when there's no room; kept inside the window */
-  private position() {
-    const anchor = this.trigger.nativeElement.getBoundingClientRect();
-    const picker = this.popover.nativeElement;
-    const { width, height } = picker.getBoundingClientRect();
-    const left = Math.min(Math.max(8, anchor.left), innerWidth - width - 8);
-    const below = anchor.bottom + 6;
-    const top = below + height > innerHeight - 8 ? Math.max(8, anchor.top - 6 - height) : below;
-    picker.style.left = `${left}px`;
-    picker.style.top = `${top}px`;
   }
 
   onToggle() {

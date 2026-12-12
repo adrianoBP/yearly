@@ -65,11 +65,10 @@
                          [disabled]="!parameters.event.canEdit"
                          (valueChange)="eventStartDate = $event; onStartDateChange()" />
         @if (!isAllDay) {
-          <input type="time"
-                 name="start-time"
-                 aria-label="Start time"
-                 [(ngModel)]="eventStartTime"
-                 [disabled]="!parameters.event.canEdit">
+          <app-time-picker label="Start time"
+                           [value]="eventStartTime"
+                           [disabled]="!parameters.event.canEdit"
+                           (valueChange)="eventStartTime = $event" />
         }
       </div>
 
@@ -82,11 +81,10 @@
                          [disabled]="!parameters.event.canEdit"
                          (valueChange)="eventEndDate = $event" />
         @if (!isAllDay) {
-          <input type="time"
-                 name="end-time"
-                 aria-label="End time"
-                 [(ngModel)]="eventEndTime"
-                 [disabled]="!parameters.event.canEdit">
+          <app-time-picker label="End time"
+                           [value]="eventEndTime"
+                           [disabled]="!parameters.event.canEdit"
+                           (valueChange)="eventEndTime = $event" />
         }
       </div>
     </div>

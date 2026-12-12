@@ -50,6 +50,15 @@ describe('findFlight', () => {
     expect(flight.trackUrl).toBe('https://www.flightradar24.com/data/flights/fr1234');
   });
 
+  it('reads a dashed route, layovers included', () => {
+    expect(findFlight('RK1132 BOH-EDI')!.route.map((a) => a.code)).toEqual(['BOH', 'EDI']);
+    const layover = findFlight('KL 1234 BOH – AMS – EDI')!;
+    expect(layover.route.map((a) => a.code)).toEqual(['BOH', 'AMS', 'EDI']);
+    expect([layover.from?.code, layover.to?.code]).toEqual(['BOH', 'EDI']);
+    // Not every code an airport: not a route, so the loose codes count
+    expect(findFlight('FR 12 MON-FRI STN CIA')!.route.map((a) => a.code)).toEqual(['STN', 'CIA']);
+  });
+
   it('ignores lower-case look-alikes unless the text says flight', () => {
     expect(findFlight('dinner at 7')).toBeNull();
     expect(findFlight('flight ba2490 home')!.flight).toBe('BA 2490');

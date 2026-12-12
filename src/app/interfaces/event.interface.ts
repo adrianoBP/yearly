@@ -19,6 +19,8 @@ export interface Event {
   endMoment: Moment;
 
   calendarId: string;
+  /** The user may change events on this calendar (owner or writer access) */
+  canWrite?: boolean;
   /** Minutes before the start of each of the event's own (or its calendar's default) popup reminders */
   reminders?: number[];
   /** Google's own reminders field, sent back on save so untouched events keep following their calendar's defaults */

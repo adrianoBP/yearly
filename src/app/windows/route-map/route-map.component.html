@@ -85,7 +85,7 @@
     }
 
     <ol class="stops stagger">
-      @for (stop of stops; track stop.event.id) {
+      @for (stop of stops; track stop.key) {
         @if (hasLeg(stop)) {
           <li class="leg">
             <button type="button"
@@ -129,11 +129,16 @@
             <span class="number"
                   [class.none]="!stop.n">{{ stop.n }}</span>
             <span class="details">
-              <span class="when">{{ stop.when }}</span>
+              <span class="when">
+                @if (stop.icon) {
+                  <svg class="i-still" [appIcon]="stop.icon" />
+                }
+                {{ stop.when }}
+              </span>
               <span class="title">{{ stop.event.title }}</span>
               @if (stop.n) {
                 <span class="place muted">
-                  {{ stop.event.location }}
+                  {{ stop.place }}
                   @if (stop.at === null) { · finding… }
                   @if (stop.at === undefined) { · not found on the map }
                 </span>
@@ -142,11 +147,11 @@
           </button>
           @if (stop.n) {
             <a class="icon-btn"
-               [href]="mapsUrl(stop.event.location!)"
+               [href]="mapsUrl(stop.place!)"
                target="_blank"
                rel="noopener noreferrer"
                title="Open in Google Maps"
-               [attr.aria-label]="'Open ' + stop.event.title + ' in Google Maps'">
+               [attr.aria-label]="'Open ' + stop.place + ' in Google Maps'">
               <svg class="i-drop" [appIcon]="mapIcon" />
             </a>
           }

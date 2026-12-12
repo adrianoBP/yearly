@@ -496,7 +496,7 @@ input[type='checkbox'].switch:checked::before {
    Lucide icons are drawn from separate strokes, so on hover an icon moves its parts the way its
    meaning suggests: the trash lid lifts, chart bars rise one by one, the log-out arrow leaves
    through the door, the dots hop, palm fronds sway. Mark an icon with one i-* class; unmarked
-   icons in buttons get a small wiggle. Part rules live here because IconComponent adds the strokes
+   icons in buttons get a small wiggle, and i-still (no rule of its own) keeps an icon still. Part rules live here because IconComponent adds the strokes
    at runtime, out of reach of encapsulated component styles.
    Transform origins and distances inside an icon are in its 24x24 grid: at text size one unit is
    barely half a pixel, so part moves are large in grid units to be seen. */

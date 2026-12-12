@@ -143,6 +143,11 @@
   font-weight: 600;
 }
 
+.when svg {
+  margin-right: 0.3em;
+  color: var(--primary);
+}
+
 /* MapLibre draws popups outside Angular's view encapsulation */
 :host ::ng-deep .stop-popup {
   display: flex;

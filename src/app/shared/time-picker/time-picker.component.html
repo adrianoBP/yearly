@@ -1,0 +1,37 @@
+<input #field
+       type="text"
+       class="time-field"
+       role="combobox"
+       aria-autocomplete="none"
+       autocomplete="off"
+       spellcheck="false"
+       [attr.aria-label]="label"
+       [attr.aria-expanded]="isOpen"
+       [attr.aria-controls]="id"
+       [attr.aria-activedescendant]="isOpen && active >= 0 ? id + '-' + active : null"
+       [value]="value ?? ''"
+       [disabled]="disabled"
+       (click)="open()"
+       (focus)="open()"
+       (input)="onInput()"
+       (keydown)="onKey($event)"
+       (blur)="onBlur()">
+
+<!-- Options are picked with the pointer or the field's arrow keys; pointerdown keeps focus in the field -->
+<div #list
+     popover="manual"
+     class="times"
+     role="listbox"
+     [id]="id"
+     [attr.aria-label]="label"
+     (toggle)="isOpen = list.matches(':popover-open')"
+     (pointerdown)="$event.preventDefault()">
+  @for (slot of slots; track slot; let i = $index) {
+    <div role="option"
+         class="slot"
+         [id]="id + '-' + i"
+         [class.active]="i === active"
+         [attr.aria-selected]="slot === value"
+         (click)="pick(slot)">{{ slot }}</div>
+  }
+</div>

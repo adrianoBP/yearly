@@ -15,8 +15,8 @@
   <span class="num">
     {{ day.number }}
     @if (icon) {
-      <span class="icon"
-            aria-hidden="true">{{ icon }}</span>
+      <svg class="icon i-still"
+           [appIcon]="icon" />
     }
     @if (hasHiddenEvents) {
       <span class="more"

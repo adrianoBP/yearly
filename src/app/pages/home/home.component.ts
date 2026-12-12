@@ -26,7 +26,7 @@ import { YearReviewParameters } from '../../windows/year-review/year-review.comp
 import { SearchCommand, SearchComponent } from './search/search.component';
 import { CountdownsService } from '../../services/countdowns.service';
 import { Pin, countdown } from '../../features/countdowns';
-import { canEditEvent, isTask } from '../../services/util.service';
+import { canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { NotificationsService } from '../../services/notifications.service';
 import { WeatherService } from '../../services/weather.service';
 
@@ -127,7 +127,7 @@ export class HomeComponent {
 
   onDayHover(hover: DayHover | null) {
     if (this.drag) return;
-    this.growEventLines(this.canHover && !this.calendarService.isAddingEvent ? hover?.events ?? [] : []);
+    this.focusEventLines(this.canHover && !this.calendarService.isAddingEvent ? hover?.events ?? [] : []);
     if (!hover || !this.canHover || this.calendarService.isAddingEvent || this.windowsService.anyWindowOpen()) {
       this.preview = null;
       return;
@@ -145,16 +145,18 @@ export class HomeComponent {
     };
   }
 
-  private grownLines: Element[] = [];
+  private focusedLines: Element[] = [];
 
-  /** Grows every day's line of these events, so a multi-day event grows as a whole.
+  /** Keeps every day's line of these events at full strength while the other lines fade (.lines-focus),
+   *  so a multi-day event stands out as a whole.
    *  Done on the DOM: re-rendering ~365 day cells on every hover would be wasteful. */
-  private growEventLines(events: Event[]) {
-    this.grownLines.forEach((line) => line.classList.remove('grow'));
-    this.grownLines = events.flatMap((event) =>
+  private focusEventLines(events: Event[]) {
+    this.focusedLines.forEach((line) => line.classList.remove('focus'));
+    this.focusedLines = events.flatMap((event) =>
       Array.from(document.querySelectorAll(`.line[data-event="${CSS.escape(event.id)}"]`))
     );
-    this.grownLines.forEach((line) => line.classList.add('grow'));
+    this.focusedLines.forEach((line) => line.classList.add('focus'));
+    document.body.classList.toggle('lines-focus', this.focusedLines.length > 0);
   }
 
   /** Shows the year of `value` (YYYY-MM-DD), then pulses and focuses that day */
@@ -421,7 +423,8 @@ export class HomeComponent {
             event,
             (event.colorId && eventColours[event.colorId]) || calendar.backgroundColor,
             calendar.id,
-            calendar.defaultReminders
+            calendar.defaultReminders,
+            isWritableCalendar(calendar)
           )
         );
     } catch (e) {
@@ -753,7 +756,7 @@ export class HomeComponent {
     drag.to = to;
     this.dragging = true;
     this.preview = null;
-    this.growEventLines([]);
+    this.focusEventLines([]);
     this.setEvents([...drag.before.filter((e) => e.id !== TEMP_EVENT_ID), this.dragRange()]);
   }
 
@@ -788,7 +791,7 @@ export class HomeComponent {
 
   openYearReview() {
     const own = new Set(
-      this.calendars.filter((c) => c.accessRole === 'owner' || c.accessRole === 'writer').map((c) => c.id)
+      this.calendars.filter(isWritableCalendar).map((c) => c.id)
     );
     const events = this.events.filter((e) => e.id !== TEMP_EVENT_ID && own.has(e.calendarId));
     const calendars = this.calendars

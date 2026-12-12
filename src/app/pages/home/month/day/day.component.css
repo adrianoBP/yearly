@@ -6,9 +6,12 @@
   container-type: size;
 }
 
+/* Line sizes step with the cell and are rounded to whole screen pixels (--dpr, set in main.ts):
+   in-between sizes round differently per row and per screen, so the spacing drifts and edges go soft */
 .day {
-  --line: clamp(2px, 8cqh, 5px);
-  --line-gap: clamp(1px, 3cqh, 2px);
+  --line-size: 2px;
+  --line: calc(round(var(--line-size) * var(--dpr, 1), 1px) / var(--dpr, 1));
+  --line-gap: calc(round(2px * var(--dpr, 1), 1px) / var(--dpr, 1));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -30,6 +33,18 @@
 
 .day.past {
   color: var(--text-faint);
+}
+
+@container (height >= 36px) {
+  .day {
+    --line-size: 3px;
+  }
+}
+
+@container (height >= 44px) {
+  .day {
+    --line-size: 4px;
+  }
 }
 
 /* Weekends in brand blue (weekDay 5 and 6: Saturday and Sunday, weeks start on Monday) */
@@ -59,7 +74,7 @@
   font-weight: 600;
 }
 
-/* Hover: a soft tint of the day's main event colour, lines grow slightly */
+/* Hover: a soft tint of the day's main event colour; the rest of the year's lines fade back */
 .day {
   border-radius: 8px;
   transition:
@@ -73,7 +88,12 @@
 }
 
 .line {
-  transition: transform 0.15s;
+  transition: opacity 0.15s;
+}
+
+/* .focus is set by HomeComponent on every day's line of the hovered day's events, .lines-focus on body meanwhile */
+:host-context(.lines-focus) .line:not(.focus) {
+  opacity: 0.22;
 }
 
 @media (hover: hover) {
@@ -83,12 +103,6 @@
 
   .day.empty:not(.adding):hover {
     box-shadow: inset 0 0 0 1px var(--border);
-  }
-
-  /* .grow is set by HomeComponent on every day of the hovered day's events */
-  .day.clickable:not(.adding):hover .line,
-  .line.grow {
-    transform: scaleY(1.4);
   }
 
   .today.clickable:not(.adding):hover .num {
@@ -107,9 +121,14 @@
 /* Travel icon and "more events" dot hug the number's top/bottom right corner */
 .icon {
   position: absolute;
-  left: 92%;
-  top: -0.2em;
-  font-size: 0.62em;
+  left: 90%;
+  top: -0.25em;
+  font-size: 0.7em;
+  color: var(--text-muted);
+}
+
+.today .icon {
+  color: var(--primary);
 }
 
 .more {
@@ -137,7 +156,6 @@
   top: calc(var(--lane) * (var(--line) + var(--line-gap)));
   height: var(--line);
   background: var(--c);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--c) 45%, transparent);
   transform-origin: left;
   animation: line-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
@@ -154,7 +172,6 @@
 
 .past .line {
   opacity: 0.45;
-  box-shadow: none;
 }
 
 @keyframes line-in {
