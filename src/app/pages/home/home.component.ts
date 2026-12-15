@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import moment from 'moment';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { SwipeDirective } from '../../shared/swipe/swipe.directive';
 import { Day, Month } from '../../interfaces/month.interface';
 import { DayHover, MonthComponent } from './month/month.component';
 import { GoogleCalendarEvent, GoogleCalendar } from '../../services/google/calendar.service';
@@ -41,7 +42,7 @@ function savedYear(): number | null {
 
 @Component({
   selector: 'app-home',
-  imports: [IconComponent, RouterLink, MonthComponent, WindowContainerComponent, DatePickerComponent, SearchComponent],
+  imports: [IconComponent, SwipeDirective, RouterLink, MonthComponent, WindowContainerComponent, DatePickerComponent, SearchComponent],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css',
 })

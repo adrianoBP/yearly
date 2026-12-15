@@ -166,7 +166,8 @@
 
 <main id="calendar"
       [class.dragging]="dragging"
-      (pointerdown)="onGridPointerDown($event)">
+      (pointerdown)="onGridPointerDown($event)"
+      (appSwipe)="windowsService.anyWindowOpen() || changeYear(year + $event)">
   @for (month of months; track month.number) {
     <app-month [month]="month"
                [eventsByDay]="eventsByDay"

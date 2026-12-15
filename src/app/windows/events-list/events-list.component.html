@@ -65,7 +65,8 @@
 </header>
 
 @for (key of [dayKey]; track key) {
-  <div class="sheet-body day" [class]="slide">
+  <div class="sheet-body day" [class]="slide"
+       (appSwipe)="switchDay($event)">
     @if (allDay.length || untimedTasks.length) {
       <div class="all-day stagger">
         @for (event of allDay; track event.id) {
@@ -194,6 +195,18 @@
             @if (block.event.location?.trim(); as place) {
               <span class="place">{{ place }}</span>
             }
+            <!-- One tap to the details, without selecting first (the block's own clicks select and rename) -->
+            @if (!block.draft && editing !== block) {
+              <button class="open-details"
+                      [attr.aria-label]="'Details of ' + (block.event.title || 'event')"
+                      title="Details"
+                      (pointerdown)="$event.stopPropagation()"
+                      (dblclick)="$event.stopPropagation()"
+                      (click)="$event.stopPropagation(); openDetails(block)">
+                <svg [appIcon]="detailsIcon"
+                     size="0.8rem" />
+              </button>
+            }
             @if (canResize(block)) {
               <span class="grip"
                     aria-hidden="true"
@@ -202,19 +215,12 @@
           </div>
         }
 
-        @if (selected && editing !== selected && !dragging) {
+        @if (selected && editing !== selected && !dragging && !selected.draft && (canPin(selected.event) || selected.event.canEdit)) {
           <div class="actions"
                [style.--s]="selected.start"
                [style.--lane]="selected.lane"
                [style.--lanes]="selected.lanes">
-            <button class="icon-btn"
-                    aria-label="Details"
-                    title="Details"
-                    (click)="openDetails(selected)">
-              <svg [appIcon]="detailsIcon"
-                   size="0.875em" />
-            </button>
-            @if (!selected.draft && canPin(selected.event)) {
+            @if (canPin(selected.event)) {
               <button class="icon-btn pin"
                       [class.pinned]="countdowns.isPinned(selected.event.id)"
                       [attr.aria-pressed]="countdowns.isPinned(selected.event.id)"
@@ -225,7 +231,7 @@
                      size="0.875em" />
               </button>
             }
-            @if (!selected.draft && selected.event.canEdit) {
+            @if (selected.event.canEdit) {
               <button class="icon-btn danger"
                       aria-label="Delete event"
                       title="Delete"

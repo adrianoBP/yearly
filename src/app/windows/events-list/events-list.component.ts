@@ -4,6 +4,7 @@ import { WindowParameters, WindowsService } from '../windows.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { SwipeDirective } from '../../shared/swipe/swipe.directive';
 import { CalendarService } from '../../services/api/calendar.service';
 import { UtilService, canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { CountdownsService, dayPinId } from '../../services/countdowns.service';
@@ -104,7 +105,7 @@ const SNAP = 15;
 
 @Component({
   selector: 'app-events-list',
-  imports: [IconComponent],
+  imports: [IconComponent, SwipeDirective],
   templateUrl: './events-list.component.html',
   styleUrl: './events-list.component.css',
 })
