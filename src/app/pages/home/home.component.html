@@ -135,6 +135,23 @@
         </button>
       }
       <hr>
+      <a role="menuitem"
+         href="https://github.com/sponsors/adrianoBP"
+         target="_blank"
+         rel="noopener"
+         (click)="moreMenu.hidePopover()">
+        <svg [appIcon]="sponsorIcon" />
+        Sponsor on GitHub
+      </a>
+      <a role="menuitem"
+         href="https://ko-fi.com/adrianobp"
+         target="_blank"
+         rel="noopener"
+         (click)="moreMenu.hidePopover()">
+        <svg [appIcon]="tipIcon" />
+        Tip on Ko-fi
+      </a>
+      <hr>
       <a class="small-only"
          role="menuitem"
          routerLink="/settings">

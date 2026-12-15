@@ -57,6 +57,8 @@ export class HomeComponent {
   mapIcon = lucide.MapPin;
   typeIcon = lucide.Keyboard;
   moreIcon = lucide.Ellipsis;
+  sponsorIcon = lucide.Heart;
+  tipIcon = lucide.Coffee;
   searchIcon = lucide.Search;
   closeIcon = lucide.X;
   todayIcon = lucide.CalendarDays;
