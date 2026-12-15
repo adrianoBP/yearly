@@ -305,6 +305,19 @@
   cursor: grab;
 }
 
+/* Touch: a long press picks the event up, so no text selection or phone menu for it (see contextmenu in the template) */
+.block {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* iOS: a box inside user-select: none can't be typed in */
+.block .title-input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .block.selected {
   outline-color: var(--c);
   z-index: 3;
@@ -461,55 +474,6 @@
 .block:hover .grip::after,
 .block.selected .grip::after {
   opacity: 0.7;
-}
-
-/* Details: in each event's top right corner, the title kept clear of it */
-.block:has(.open-details) {
-  padding-right: 1.5rem;
-}
-
-.open-details {
-  position: absolute;
-  top: 0.1rem;
-  right: 0.15rem;
-  display: grid;
-  place-items: center;
-  width: 1.1rem;
-  height: 1.1rem;
-  padding: 0;
-  color: var(--text-muted);
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  opacity: 0.6;
-  transition:
-    opacity 0.15s,
-    background-color 0.15s,
-    transform 0.2s var(--spring);
-}
-
-/* A bigger target for fingers than the icon shows */
-.open-details::after {
-  content: '';
-  position: absolute;
-  inset: -0.35rem;
-}
-
-.open-details:hover,
-.open-details:focus-visible,
-.block.selected .open-details {
-  opacity: 1;
-}
-
-.open-details:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--c) 22%, transparent);
-  transform: scale(1.1);
-}
-
-.open-details:active {
-  transform: scale(0.92);
 }
 
 /* Pin and delete float over the selected event's top right corner */

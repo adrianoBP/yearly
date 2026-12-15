@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import moment from 'moment';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
-import { SwipeDirective } from '../../shared/swipe/swipe.directive';
+import { LONG_PRESS_MS, SwipeDirective } from '../../shared/swipe/swipe.directive';
 import { Day, Month } from '../../interfaces/month.interface';
 import { DayHover, MonthComponent } from './month/month.component';
 import { GoogleCalendarEvent, GoogleCalendar } from '../../services/google/calendar.service';
@@ -535,6 +535,7 @@ export class HomeComponent {
   }
 
   onDayClickEvent({ date, mouseEvent }: { date: Date; mouseEvent: MouseEvent }) {
+    if (performance.now() < this.ignoreDayClicksUntil) return;
     this.preview = null;
     // If user clicks on the left side of the screen, open the window on the right side and vice versa
     const side = mouseEvent.clientX < window.innerWidth / 2 ? 'right' : 'left';
@@ -690,26 +691,66 @@ export class HomeComponent {
   private drag: { from: string; to: string; before: Event[] } | null = null;
   dragging = false;
 
-  // shortcut: touch drags keep scrolling the page, so phones still tap to pick days; add a long-press drag if wanted
+  /** Touch: the tap that ends a drag isn't a pick (until then, a performance.now() time) */
+  private ignoreDayClicksUntil = 0;
+
   onGridPointerDown(down: PointerEvent) {
-    if (down.button !== 0 || down.pointerType === 'touch' || !this.features.isOn('drag-events')) return;
+    if (down.button !== 0 || !this.features.isOn('drag-events')) return;
     if (!this.calendarService.isAddingEvent || this.newEventStart) return; // newEventStart: halfway through picking days by clicking
     if (this.windowsService.anyWindowOpen()) return;
     const from = this.dateAt(down.target);
     if (!from) return;
+    // Touch: a swipe scrolls and a tap picks a day; holding still on a day starts the drag
+    if (down.pointerType === 'touch') this.holdToDrag(down, from);
+    else this.startDrag(from);
+  }
+
+  private holdToDrag(down: PointerEvent, from: string) {
+    const stop = () => {
+      clearTimeout(timer);
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', stop);
+      removeEventListener('pointercancel', stop);
+    };
+    const move = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 8) stop();
+    };
+    const timer = setTimeout(() => {
+      stop();
+      navigator.vibrate?.(15);
+      this.ngZone.run(() => {
+        this.startDrag(from, down.target as Element);
+        this.dragTo(from); // Shows the day picked up
+      });
+    }, LONG_PRESS_MS);
+    this.ngZone.runOutsideAngular(() => {
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', stop);
+      addEventListener('pointercancel', stop);
+    });
+  }
+
+  /** touched: the day a long press started on, which gets the touch's moves (held back from scrolling there) */
+  private startDrag(from: string, touched?: Element) {
     this.drag = { from, to: from, before: this.events };
 
     const move = (e: PointerEvent) => {
-      const to = this.dateAt(e.target);
+      // By position: a touch's events all go to the day it started on
+      const to = this.dateAt(document.elementFromPoint(e.clientX, e.clientY));
       if (to && this.drag && to !== this.drag.to) this.ngZone.run(() => this.dragTo(to));
     };
+    // Not a scroll, nor a year swipe (SwipeDirective skips a touch something prevented), nor the phone's menu
+    const hold = (e: globalThis.Event) => e.preventDefault();
     const stop = () => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', cancel);
+      touched?.removeEventListener('touchmove', hold);
+      removeEventListener('contextmenu', hold);
     };
     const up = (e: PointerEvent) => {
       stop();
+      if (touched && this.drag && this.drag.to !== this.drag.from) this.ignoreDayClicksUntil = performance.now() + 500;
       this.ngZone.run(() => this.endDrag(e));
     };
     const cancel = () => {
@@ -720,6 +761,8 @@ export class HomeComponent {
       addEventListener('pointermove', move);
       addEventListener('pointerup', up);
       addEventListener('pointercancel', cancel);
+      touched?.addEventListener('touchmove', hold, { passive: false });
+      if (touched) addEventListener('contextmenu', hold);
     });
   }
 

@@ -453,6 +453,8 @@
 #calendar.dragging {
   cursor: grabbing;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #calendar.dragging ::ng-deep .day {

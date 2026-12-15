@@ -3,6 +3,9 @@ import { Directive, ElementRef, NgZone, OnDestroy, inject, output } from '@angul
 /** Far enough sideways, and mostly sideways, to be a swipe rather than a scroll or a tap */
 const MIN_PX = 60;
 
+/** Touch: holding still this long (ms) picks something up to drag */
+export const LONG_PRESS_MS = 400;
+
 /** Was this touch meant for something else: a drag (touch-action: none) or a text box */
 function claimed(target: Element | null, host: Element): boolean {
   for (let el = target; el && el !== host; el = el.parentElement) {
@@ -36,17 +39,23 @@ export class SwipeDirective implements OnDestroy {
     if (step) this.zone.run(() => this.appSwipe.emit(step));
   };
   private onCancel = () => (this.start = null);
+  /** Something inside held the touch for itself (a long-press drag): not a swipe */
+  private onMove = (e: TouchEvent) => {
+    if (e.defaultPrevented) this.start = null;
+  };
 
   constructor(private zone: NgZone) {
     // Passive and outside Angular: listening never holds up scrolling, nor re-renders on every touch
     zone.runOutsideAngular(() => {
       this.el.addEventListener('touchstart', this.onStart, { passive: true });
+      this.el.addEventListener('touchmove', this.onMove, { passive: true });
       this.el.addEventListener('touchend', this.onEnd, { passive: true });
       this.el.addEventListener('touchcancel', this.onCancel, { passive: true });
     });
   }
 
   ngOnDestroy(): void {
+    this.el.removeEventListener('touchmove', this.onMove);
     this.el.removeEventListener('touchstart', this.onStart);
     this.el.removeEventListener('touchend', this.onEnd);
     this.el.removeEventListener('touchcancel', this.onCancel);

@@ -4,7 +4,7 @@ import { WindowParameters, WindowsService } from '../windows.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
-import { SwipeDirective } from '../../shared/swipe/swipe.directive';
+import { LONG_PRESS_MS, SwipeDirective } from '../../shared/swipe/swipe.directive';
 import { CalendarService } from '../../services/api/calendar.service';
 import { UtilService, canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { CountdownsService, dayPinId } from '../../services/countdowns.service';
@@ -115,7 +115,6 @@ export class EventsListComponent implements OnInit, OnDestroy {
   mapIcon = lucide.MapPin;
   prevIcon = lucide.ChevronLeft;
   nextIcon = lucide.ChevronRight;
-  detailsIcon = lucide.SquarePen;
   trashIcon = lucide.Trash2;
   checkIcon = lucide.Check;
   undoIcon = lucide.Undo2;
@@ -423,12 +422,40 @@ export class EventsListComponent implements OnInit, OnDestroy {
     // A new event can be moved and stretched while its title is being typed; a saved one waits until it's renamed
     if (down.button !== 0 || (this.editing === block && !block.draft)) return;
     if (mode === 'move' ? !this.canMove(block) : !this.canResize(block)) return;
-    // Touch: the first tap selects, so swiping over events still scrolls the panel
-    if (down.pointerType === 'touch' && this.selected !== block) return;
+    const target = down.currentTarget as HTMLElement;
+    // Touch: a tap opens it and a swipe scrolls the panel; holding still picks it up (a selected one drags straight away)
+    if (down.pointerType === 'touch' && this.selected !== block) return this.holdToLift(down, block, mode, target);
     down.preventDefault();
     down.stopPropagation();
+    this.drag(down, block, mode, target);
+  }
 
-    const target = down.currentTarget as HTMLElement;
+  /** Touch: picks the event up once the finger has stayed still on it a moment; moving first is a scroll */
+  private holdToLift(down: PointerEvent, block: Block, mode: 'move' | 'resize', target: HTMLElement) {
+    const stop = () => {
+      clearTimeout(timer);
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+    };
+    const move = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 8) stop();
+    };
+    const timer = setTimeout(() => {
+      stop();
+      this.ngZone.run(() => {
+        navigator.vibrate?.(15);
+        this.dragging = this.selected = block;
+        this.drag(down, block, mode, target, true);
+      });
+    }, LONG_PRESS_MS);
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+  }
+
+  /** lifted: by a long press, which the browser had already taken as the start of a scroll, so it's held back here */
+  private drag(down: PointerEvent, block: Block, mode: 'move' | 'resize', target: HTMLElement, lifted = false) {
     // preventDefault (no text selection while dragging) also stops the focus, which Delete and Enter need
     // Not while typing the title: leaving the box would save it
     if (this.editing !== block) (target.closest('.block') as HTMLElement).focus({ preventScroll: true });
@@ -453,21 +480,28 @@ export class EventsListComponent implements OnInit, OnDestroy {
       }
       this.layout();
     };
+    // Not a scroll (nor a day swipe: SwipeDirective skips a touch something prevented)
+    const hold = (e: TouchEvent) => e.preventDefault();
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
+      target.removeEventListener('touchmove', hold);
       this.dragging = null;
+      if (!moved && !lifted) return;
+      // The click that ends a drag or a long press isn't a click (and when none comes, the next one is)
+      this.dragged = true;
+      setTimeout(() => (this.dragged = false));
       if (!moved) return;
       this.layout();
       // Back to the title box once a new event is the right length
       if (this.editing === block) this.host.nativeElement.querySelector<HTMLInputElement>('.title-input')?.focus();
-      this.dragged = true;
       if (block.start !== start0 || block.end !== end0) this.saveTimes(block, start0, end0);
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
     target.addEventListener('pointercancel', up);
+    if (lifted) target.addEventListener('touchmove', hold, { passive: false });
   }
 
   private saveTimes(block: Block, start0: number, end0: number) {
@@ -488,21 +522,24 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   // ---- Selecting and renaming ----
 
+  /** Opens the details; it stays selected behind them, so pin and delete are there on coming back */
   blockClick(block: Block) {
     this.openTask = null;
     if (this.dragged) {
       this.dragged = false;
       return;
     }
-    if (this.selected === block) this.startEdit(block);
-    else this.selected = block;
+    // A new event is still named in place
+    if (block.draft) return this.startEdit(block);
+    this.selected = block;
+    this.openDetails(block);
   }
 
   blockKey(e: KeyboardEvent, block: Block) {
     if (e.target !== e.currentTarget) return; // Typing in the title box
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (block.draft || block.event.canEdit) this.startEdit(block);
+      if (block.draft) this.startEdit(block);
       else this.openDetails(block);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && block.event.canEdit && !block.draft) {
       this.deleteEvent(block.event);
