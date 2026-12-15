@@ -1,8 +1,8 @@
 # Yearly
 
 Your whole year from Google Calendar on one screen. Yearly shows every day of the year at a glance, with a line for
-each event, and adds a few helpers on top: quick search, countdowns, travel and crowd warnings, weather, a leave
-planner, a year in review, questions about your calendar, and notifications.
+each event, and adds helpers on top: a day view with your Google Tasks, quick search, countdowns, flight details,
+weather, travel and crowd warnings, a map of where to be, a leave planner, a year in review, and notifications.
 
 It's an Angular app hosted on Firebase. It talks to Google Calendar straight from the browser, and a small optional
 server on your own VPS keeps you signed in, and adds notifications and a few APIs that browsers can't call.
@@ -25,12 +25,35 @@ one, and a missing key only turns off the features that need it.
 
 - All 12 months on one screen on a computer. On a phone the months scroll, and the app opens on today.
 - Each event is a coloured line under its days, in the calendar's colour. Multi-day events run across their days
-  without a break. Hover over a day (with a mouse) to preview its events, click it to see them all.
+  without a break. Days with a flight, train, ferry or bus show its icon. Hover over a day (with a mouse) to preview
+  its events, click it to open the [day view](#the-day-view).
 - **Today** jumps back to today, and lights up when today isn't on screen. ‹ › change the year, and 📅 goes to any date.
-- **New event:** pick the first and last day, or with a mouse **drag across days**.
-  **Drag an event** to move it to other days; a notice offers **Undo**.
+- Click the year to fetch the latest events. Offline, Yearly shows the events it saved last
+  time.
+- **New event:** pick the first and last day, or with a mouse **drag across days** (on a touch screen, hold a day,
+  then drag).
 - **Type it:** describe an event in words, such as "dinner Friday 8pm at Rosie's", and the form fills itself in.
   This runs on your device, without AI.
+- **Undo** in the header (or Ctrl+Z) takes back the last change.
+
+### The day view
+
+Click a day to see it hour by hour. Events that overlap sit side by side, all-day events sit at the top, and a red
+line marks the time now. Quiet early and late hours fold away; ⇕ shows the whole day, and ‹ › go to the day before or
+after.
+
+- **Make an event:** click free time for an hour-long event, or drag over the time you want, then type its name.
+- **Change one:** drag it to another time, or drag its edge to make it longer or shorter. Click it to open all its
+  details. Changes save in the background, with Undo.
+- 📍 opens [Where to be](#where-to-be) for the day, and 📌 pins the day as a [countdown](#countdowns).
+
+![The day view, with two Google Tasks](docs/screenshots/day.png)
+
+### Google Tasks
+
+Tasks from Google Tasks show in the day view, each with a tick box: timed ones at their time, and those with no time
+(or that repeat) at the top. Ticking one completes it in Google Tasks, and unticking reopens it. Tasks stay out of the
+year view, so they don't crowd it.
 
 ### Quick search
 
@@ -42,8 +65,8 @@ Everything runs on your device.
 
 ### Countdowns
 
-Open a day, pin an event with 📌, and a chip at the top shows the days left, for example "Ski trip · in 12 days".
-Click it to jump to the event. Pins stay on this device and go once the event ends.
+Pin an event with 📌 (or a whole day from the day view), and a chip at the top shows the days left, for example
+"Ski trip · in 12 days". Click it to jump to the event. Pins stay on this device and go once the event ends.
 
 ### Today badge
 
@@ -57,11 +80,13 @@ while the app is open (every minute), and keeps its last count once it's closed.
 
 ### Event details
 
-Opening an event shows extra details underneath when they apply:
+Opening an event shows its description formatted as in Google Calendar: headings, lists, links and
+checklists. Typed Markdown (`## Heading`, `- [ ] to do`, `**bold**`) is formatted too. Click the description to edit it.
 
-- **Flight details:** a flight number in the title (such as "FR 1234") shows the airline, airports and times. Live
-  gate, delay and status need a free Aviationstack key and show only around the day of the flight.
-- **Weather warnings:** for events with a place, up to 16 days ahead (Open-Meteo, no key).
+Extra details show underneath when they apply:
+
+- **Weather warnings:** the forecast for events with a place, up to 16 days ahead, with a warning for thunderstorms,
+  snow, likely rain, strong wind, heat or freezing cold (Open-Meteo, no key).
 - **Travel buffers:** the driving time from the previous event and to the next, with a warning when it's tight or
   late (free TomTom key).
 - **Crowd and traffic alerts:** concerts, shows and matches near the venue around the same time (free Ticketmaster
@@ -69,10 +94,36 @@ Opening an event shows extra details underneath when they apply:
 
 ![Event details](docs/screenshots/event.png)
 
-### Tools in the ••• More menu
+### Flight details
 
-- **Leave planner:** bank holidays for your country and region, and the best days to take off around them.
-- **Year in review:** charts of your year: busiest days and months, calendars, places, trips and more.
+A flight number in an event (such as "FR 1234") shows the airline, the route and a link to follow it on
+Flightradar24. The route comes from airport codes in the event, such as "GLA-FCO" in a booking email pasted into the
+description. Live gate, delay and status need a free Aviationstack key and show only around the day of the flight.
+
+![Flight details](docs/screenshots/flight.png)
+
+### Where to be
+
+A map of where your events are, numbered in the order you'll get to them, for one day or a few. For each step between
+two places, choose a straight line, walking, public transport or driving, and open the directions in Google Maps. The
+map can be light, detailed, bright, dark, satellite or terrain. Route choices sync between your devices.
+
+Open it from ••• More, or 📍 in the day view. Places come from OpenStreetMap, routes from OpenStreetMap's routing and
+Transitous, and the map from OpenFreeMap: none needs a key.
+
+![Where to be](docs/screenshots/where-to-be.png)
+
+### Leave planner
+
+From ••• More: the public holidays for your country (and region, for holidays only some regions have), and the
+best days to book off around them, such as "10 days off for 4 days of leave".
+
+![Leave planner](docs/screenshots/leave-planner.png)
+
+### Year in review
+
+From ••• More: charts of your year from your own calendars. Events, busy days, trips, nights away, flights and the
+longest event, a map of busy days, the busiest months and weekdays, when events start and how long they last, and more.
 
 ![Year in review](docs/screenshots/year-review.png)
 
@@ -125,7 +176,7 @@ Weather (Open-Meteo), places (OpenStreetMap) and bank holidays (Nager.Date) need
 
 ## Privacy
 
-- Google Calendar is read and changed straight from your browser with your own Google sign-in. To keep you signed in,
+- Google Calendar and Google Tasks are read and changed straight from your browser with your own Google sign-in. To keep you signed in,
   the Yearly server holds Google's long-lived sign-in token, encrypted with a key only your device has. Logging out
   revokes it at Google and deletes it.
 - API keys stay in your browser and your own Google Drive. Requests go from your device to each service, except
@@ -141,9 +192,9 @@ The full privacy policy is in the app at `/privacy-policy`.
 You need a Google account, a Firebase project and Node.js 18 or newer.
 
 1. **Google Cloud project** (the one Firebase creates is fine):
-   1. Enable the **Google Calendar API** and the **Google Drive API**.
+   1. Enable the **Google Calendar API**, the **Google Tasks API** and the **Google Drive API**.
    2. In **Google Auth Platform**, set up the consent screen and add these scopes under **Data Access**:
-      `calendar.readonly`, `calendar.events` and `drive.appdata`.
+      `calendar.readonly`, `calendar.events`, `tasks` and `drive.appdata`.
    3. Create an **OAuth client ID** of type **Web application**. Add each address the app is opened from (your
       domain, Firebase's `web.app` and `firebaseapp.com` ones, and `http://localhost:4200` for development) to
       **Authorised JavaScript origins**, and the same addresses with a `/` on the end, such as
@@ -283,8 +334,10 @@ node --test server/yearly-server.test.mjs
 npx ng build
 ```
 
-- Set `mockData` to `true` in `src/app/app.config.ts` to try the app with sample events and no Google sign-in.
+- Set `mockData` to `true` in `src/app/app.config.ts` to try the app with a sample year and no Google sign-in.
   Remember to set it back.
+- `node docs/screenshots/take.mjs` retakes the README screenshots from that sample year, in headless Chrome. It
+  switches `mockData` on only for its own build. Its countdowns and days are in mid-December, so take them in December.
 - On `localhost`, the app looks for the Yearly server at `http://localhost:8787`. Start it with
   `$env:ALLOWED_ORIGINS = 'http://localhost:4200'; node server/yearly-server.mjs` (PowerShell).
 - The service worker, and so notifications, only runs in the production configuration. To try notifications locally,

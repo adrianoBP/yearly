@@ -442,6 +442,11 @@
     justify-content: space-between;
   }
 
+  /* Picking days: "Type it" needs the room, so the header stays on one row (the hint is there exactly while adding) */
+  .actions:has(.hint.shown) > .icon-btn {
+    display: none;
+  }
+
   .countdowns {
     order: 3;
     flex-basis: 100%;

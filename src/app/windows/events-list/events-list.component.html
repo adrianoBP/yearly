@@ -150,7 +150,8 @@
       <!-- Free time: a click here starts a new event -->
       <div class="lanes"
            (pointerdown)="columnPointerDown($event)"
-           (click)="columnClick($event)">
+           (click)="columnClick($event)"
+           (contextmenu)="$event.preventDefault()">
         @for (block of blocks; track block.event.id; let i = $index) {
           <div class="block"
                role="button"
@@ -172,7 +173,6 @@
                [style.--i]="i"
                (pointerdown)="dragStart($event, block, 'move')"
                (click)="blockClick(block)"
-               (contextmenu)="$event.preventDefault()"
                (keydown)="blockKey($event, block)">
             @if (editing === block) {
               <input class="title-input"

@@ -305,8 +305,8 @@
   cursor: grab;
 }
 
-/* Touch: a long press picks the event up, so no text selection or phone menu for it (see contextmenu in the template) */
-.block {
+/* Touch: a long press picks an event up or draws one, so no text selection or phone menu here (see contextmenu in the template) */
+.lanes {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;

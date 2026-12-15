@@ -424,14 +424,18 @@ export class EventsListComponent implements OnInit, OnDestroy {
     if (mode === 'move' ? !this.canMove(block) : !this.canResize(block)) return;
     const target = down.currentTarget as HTMLElement;
     // Touch: a tap opens it and a swipe scrolls the panel; holding still picks it up (a selected one drags straight away)
-    if (down.pointerType === 'touch' && this.selected !== block) return this.holdToLift(down, block, mode, target);
+    if (down.pointerType === 'touch' && this.selected !== block)
+      return this.onHold(down, target, () => {
+        this.dragging = this.selected = block;
+        this.drag(down, block, mode, target, true);
+      });
     down.preventDefault();
     down.stopPropagation();
     this.drag(down, block, mode, target);
   }
 
-  /** Touch: picks the event up once the finger has stayed still on it a moment; moving first is a scroll */
-  private holdToLift(down: PointerEvent, block: Block, mode: 'move' | 'resize', target: HTMLElement) {
+  /** Touch: runs lift once the finger has stayed still a moment; moving or letting go first is a scroll or a tap */
+  private onHold(down: PointerEvent, target: HTMLElement, lift: () => void) {
     const stop = () => {
       clearTimeout(timer);
       target.removeEventListener('pointermove', move);
@@ -443,11 +447,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     };
     const timer = setTimeout(() => {
       stop();
-      this.ngZone.run(() => {
-        navigator.vibrate?.(15);
-        this.dragging = this.selected = block;
-        this.drag(down, block, mode, target, true);
-      });
+      navigator.vibrate?.(15);
+      this.ngZone.run(lift);
     }, LONG_PRESS_MS);
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', stop);
@@ -490,8 +491,9 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.dragging = null;
       if (!moved && !lifted) return;
       // The click that ends a drag or a long press isn't a click (and when none comes, the next one is)
+      // A phone's click can come a little after the release
       this.dragged = true;
-      setTimeout(() => (this.dragged = false));
+      setTimeout(() => (this.dragged = false), 400);
       if (!moved) return;
       this.layout();
       // Back to the title box once a new event is the right length
@@ -611,14 +613,16 @@ export class EventsListComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Mouse and pen: pressing on free time and dragging draws an event that long (at least SNAP minutes); a plain
-   * click makes it an hour. Touch is left to columnClick, so a swipe still scrolls.
+   * Pressing on free time and dragging draws an event that long (at least SNAP minutes); a plain click makes it an
+   * hour. Touch: a tap is left to columnClick and a swipe scrolls; holding still first draws from there.
    */
   columnPointerDown(down: PointerEvent) {
     if (down.target !== down.currentTarget || down.button !== 0) return;
+    const column = down.currentTarget as HTMLElement;
     // Touch: the click decides, but whether it only lets go of something is known now (leaveTitle closes it next)
     if (down.pointerType === 'touch') {
       this.letGo = !!(this.selected || this.editing || this.openTask);
+      if (!this.letGo) this.onHold(down, column, () => this.draw(down, column, true));
       return;
     }
     this.pressed = true;
@@ -627,12 +631,21 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.selected = this.openTask = null;
       return;
     }
+    down.preventDefault();
+    this.draw(down, column);
+  }
+
+  /** lifted: by a long press, which shows the hour a tap would make straight away; moving then reshapes it */
+  private draw(down: PointerEvent, column: HTMLElement, lifted = false) {
     const calendar = this.newEventCalendar();
     if (!calendar) return this.say('No calendar here takes new events.');
-    down.preventDefault();
-    const column = down.currentTarget as HTMLElement;
-    const from = this.minuteAt(column, down.clientY);
+    let from = this.minuteAt(column, down.clientY);
     let block: Block | null = null;
+    if (lifted) {
+      block = this.creating = this.addHourDraft(calendar, from);
+      from = block.start;
+      this.layout();
+    }
     column.setPointerCapture(down.pointerId);
 
     const move = (e: PointerEvent) => {
@@ -644,18 +657,26 @@ export class EventsListComponent implements OnInit, OnDestroy {
       [block.start, block.end] = [start, end];
       this.layout();
     };
+    // Not a scroll, nor a day swipe (SwipeDirective skips a touch something prevented)
+    const hold = (e: TouchEvent) => e.preventDefault();
     const up = () => {
       column.removeEventListener('pointermove', move);
       column.removeEventListener('pointerup', up);
       column.removeEventListener('pointercancel', up);
+      column.removeEventListener('touchmove', hold);
       this.creating = null;
       block ??= this.addHourDraft(calendar, from);
       this.layout();
       this.startEdit(block);
+      if (!lifted) return;
+      // The phone's click after the release (when one comes, a little later) isn't a tap for another event
+      this.pressed = true;
+      setTimeout(() => (this.pressed = false), 400);
     };
     column.addEventListener('pointermove', move);
     column.addEventListener('pointerup', up);
     column.addEventListener('pointercancel', up);
+    if (lifted) column.addEventListener('touchmove', hold, { passive: false });
   }
 
   /** Touch: a tap on free time starts a one-hour event there, its title ready to type */

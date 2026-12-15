@@ -7,7 +7,7 @@ export class MockUserService {
 
   async getUserInfo(): Promise<User> {
     return {
-      email: 'adriano.boccardo@gmail.com',
+      email: 'alex@example.com',
     } as User;
   }
 }
