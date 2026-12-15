@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { SwPush } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 import moment from 'moment';
@@ -47,7 +47,11 @@ export class NotificationsService {
     private features: FeaturesService
   ) {}
 
+  /** Bumped when this device is registered or removed, so OnPush views showing the state redraw */
+  private changed = signal(0);
+
   get state(): PushState {
+    this.changed();
     if (!this.util.serverUrl) return 'no-server';
     if (!this.swPush.isEnabled || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
     if (Notification.permission === 'denied') return 'blocked';
@@ -66,6 +70,7 @@ export class NotificationsService {
   async disable(): Promise<void> {
     const device = this.device;
     localStorage.removeItem(PUSH_DEVICE_KEY);
+    this.changed.update((n) => n + 1);
     localStorage.removeItem(PUSH_SENT_KEY);
     if (device) await this.call(device, 'DELETE').catch(() => {});
     await this.swPush.unsubscribe().catch(() => {});
@@ -166,6 +171,7 @@ export class NotificationsService {
 
   private saveDevice(device: Device) {
     localStorage.setItem(PUSH_DEVICE_KEY, JSON.stringify(device));
+    this.changed.update((n) => n + 1);
   }
 
   private async publicKey(): Promise<string> {

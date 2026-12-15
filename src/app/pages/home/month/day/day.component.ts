@@ -1,5 +1,4 @@
 import {
-  ChangeDetectionStrategy,
   Component,
   EventEmitter,
   Input,
@@ -51,7 +50,6 @@ const MAX_LANES = 3;
   templateUrl: './day.component.html',
   styleUrl: './day.component.css',
   imports: [IconComponent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DayComponent implements OnChanges {
   @Input({ required: true }) day!: Day;

@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, ViewChild } from '@angular/core';
 import moment from 'moment';
 import { DayCount } from '../../features/year-review';
 
@@ -16,7 +16,6 @@ const LEVELS = ['var(--surface-2)', '#b7d3f6', '#86b6ef', '#5598e7', '#256abf'];
 @Component({
   selector: 'app-year-heatmap',
   templateUrl: './year-heatmap.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './year-heatmap.component.css',
 })
 export class YearHeatmapComponent implements OnChanges {

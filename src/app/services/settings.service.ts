@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 
 export interface CalendarSettings {
   id: string;
@@ -36,7 +36,11 @@ export class SettingsService {
     calendars: [],
   };
 
+  /** Bumped on every save; reading settings in a template reads it too, so OnPush views redraw when they change */
+  private version = signal(0);
+
   getSettings(): Settings {
+    this.version();
     const storedSettings = localStorage.getItem('settings');
     if (storedSettings) {
       this.settings = JSON.parse(storedSettings);
@@ -55,5 +59,6 @@ export class SettingsService {
   setSettings(settings: Settings) {
     this.settings = settings;
     localStorage.setItem('settings', JSON.stringify(this.settings));
+    this.version.update((n) => n + 1);
   }
 }

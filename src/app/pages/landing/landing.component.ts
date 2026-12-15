@@ -1,4 +1,4 @@
-import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Inject } from '@angular/core';
 import { AuthService } from '../../services/api/auth.service';
 import { Router } from '@angular/router';
 import { UtilService } from '../../services/util.service';
@@ -6,7 +6,6 @@ import { UtilService } from '../../services/util.service';
 @Component({
   selector: 'app-landing',
   templateUrl: './landing.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './landing.component.css',
 })
 export class LandingComponent {

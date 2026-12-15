@@ -6,7 +6,6 @@ import {
   Input,
   Output,
   ViewChild,
-  ChangeDetectionStrategy
 } from '@angular/core';
 import * as lucide from 'lucide';
 import { IconComponent } from '../icon/icon.component';
@@ -66,7 +65,6 @@ const KEY_STEPS: Record<string, [months: number, days: number]> = {
   imports: [IconComponent],
   templateUrl: './date-picker.component.html',
   styleUrl: './date-picker.component.css',
-  changeDetection: ChangeDetectionStrategy.Eager,
   host: { '[class.field]': "variant === 'field'" },
 })
 export class DatePickerComponent {

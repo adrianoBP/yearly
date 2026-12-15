@@ -1,4 +1,4 @@
-import { Component, ElementRef, Input, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, Input, ViewChild } from '@angular/core';
 import { Bar } from '../../features/year-review';
 
 /**
@@ -8,7 +8,6 @@ import { Bar } from '../../features/year-review';
 @Component({
   selector: 'app-bar-chart',
   templateUrl: './bar-chart.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './bar-chart.component.css',
 })
 export class BarChartComponent {

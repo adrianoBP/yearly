@@ -1,4 +1,4 @@
-import { Injectable, Injector } from '@angular/core';
+import { Injectable, Injector, signal } from '@angular/core';
 import { Subject, debounceTime, merge } from 'rxjs';
 import { GoogleAuthService } from './google/auth.service';
 import { IntegrationsService } from './integrations.service';
@@ -31,9 +31,22 @@ export class SyncService {
     private utilService: UtilService
   ) {}
 
-  status: SyncStatus = 'off';
+  // Signals behind plain properties, so OnPush templates showing them redraw when a sync ends
+  private _status = signal<SyncStatus>('off');
+  get status() {
+    return this._status();
+  }
+  set status(value: SyncStatus) {
+    this._status.set(value);
+  }
+  private _error = signal('');
   /** Google's reason for the last failure, first sentence only */
-  error = '';
+  get error() {
+    return this._error();
+  }
+  set error(value: string) {
+    this._error.set(value);
+  }
   private started = false;
   private fileId: string | null = null;
   /** Syncs run one after another so two never write the file at once */

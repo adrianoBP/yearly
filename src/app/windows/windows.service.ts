@@ -1,4 +1,4 @@
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, signal } from '@angular/core';
 import { withViewTransition } from '../view-transition';
 import { pushBackStep } from '../back-steps';
 import { EventsListParameters } from './events-list/events-list.component';
@@ -34,7 +34,12 @@ interface Window {
 export class WindowsService {
   constructor(private ngZone: NgZone) {}
 
-  windowQueue: Window[] = [];
+  /** A signal, so whatever draws the windows (OnPush) redraws when one opens or closes */
+  private queue = signal<Window[]>([]);
+
+  get windowQueue(): Window[] {
+    return this.queue();
+  }
 
   anyWindowOpen(): boolean {
     return this.windowQueue.length > 0;
@@ -61,7 +66,7 @@ export class WindowsService {
       endBackStep: pushBackStep(() => this.back()),
     };
 
-    this.windowQueue.push(window);
+    this.queue.update((queue) => [...queue, window]);
   }
 
   getOpenedWindow(): Window | null {
@@ -96,7 +101,8 @@ export class WindowsService {
 
   // Pops the top window synchronously; the public methods animate it out
   private pop(isClose: boolean, closingParameters?: any): void {
-    const closedWindow = this.windowQueue.pop();
+    const closedWindow = this.windowQueue.at(-1);
+    this.queue.update((queue) => queue.slice(0, -1));
     closedWindow?.endBackStep();
     if (isClose) closedWindow?.onCloseEvent?.(closingParameters);
     else closedWindow?.onBackEvent?.();

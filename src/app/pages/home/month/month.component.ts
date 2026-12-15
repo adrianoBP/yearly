@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Day, Month } from '../../../interfaces/month.interface';
 import { DayComponent } from './day/day.component';
 import { Event } from '../../../interfaces/event.interface';
@@ -14,7 +14,6 @@ export interface DayHover {
   imports: [DayComponent],
   templateUrl: './month.component.html',
   styleUrl: './month.component.css',
-  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MonthComponent {
   @Input({ required: true }) month!: Month;

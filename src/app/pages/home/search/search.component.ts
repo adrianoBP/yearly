@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Output, ViewChild, inject } from '@angular/core';
 import moment from 'moment';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
@@ -33,7 +33,6 @@ interface Result {
   selector: 'app-search',
   imports: [IconComponent],
   templateUrl: './search.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './search.component.css',
 })
 export class SearchComponent {
@@ -49,6 +48,7 @@ export class SearchComponent {
   years = '';
   private events: Event[] = [];
   private commands: SearchCommand[] = [];
+  private cdr = inject(ChangeDetectorRef);
 
   open(events: Event[], commands: SearchCommand[], years: string) {
     this.events = events;
@@ -56,6 +56,8 @@ export class SearchComponent {
     this.years = years;
     this.query = '';
     this.update();
+    // Called by the home page rather than an event of this view's own
+    this.cdr.markForCheck();
     this.dialog.nativeElement.showModal();
   }
 

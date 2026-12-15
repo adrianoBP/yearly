@@ -1,6 +1,6 @@
 
 import { mapsUrl } from '../../features/itinerary';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -39,7 +39,6 @@ export interface EditEventParameters extends WindowParameters {
   selector: 'app-event-edit',
   imports: [FormsModule, IconComponent, DatePickerComponent, TimePickerComponent, EventExtrasComponent],
   templateUrl: './event-edit.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './event-edit.component.css',
 })
 export class EventEditComponent {
@@ -60,6 +59,8 @@ export class EventEditComponent {
   trashIcon = lucide.Trash2;
 
   parameters: EditEventParameters;
+  /** Redraws after the awaits below: OnPush only notices this view's own events */
+  private cdr = inject(ChangeDetectorRef);
 
   // Properties
   calendars: GoogleCalendar[] = [];
@@ -108,6 +109,7 @@ export class EventEditComponent {
     this.selectedCalendar = this.parameters.isNewEvent
       ? this.calendars.find((calendar) => calendar.primary) || this.calendars[0]
       : this.calendars.find((calendar) => calendar.id === this.parameters.event.calendarId) || null;
+    this.cdr.markForCheck();
 
     // A new event starts with typing its title; an existing one is mostly read, so no field (and no phone keyboard) jumps up
     if (this.parameters.isNewEvent) document.getElementById(this.parameters.focusQuickAdd ? 'quick-add' : 'event-title')?.focus();
@@ -306,6 +308,7 @@ export class EventEditComponent {
       return;
     } finally {
       this.isSaving = false;
+      this.cdr.markForCheck();
     }
 
     this.windowsService.closeWindow(event);

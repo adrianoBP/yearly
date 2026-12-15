@@ -1,4 +1,4 @@
-import { Injectable, Injector } from '@angular/core';
+import { Injectable, Injector, signal } from '@angular/core';
 import {
   GoogleCalendar,
   GoogleCalendarEvent,
@@ -24,7 +24,14 @@ export class CalendarService {
   private calendars: GoogleCalendar[] = [];
   private calendarAPIService: GoogleCalendarService | MockCalendarService;
 
-  public isAddingEvent = false;
+  // A signal behind a plain property, so OnPush templates showing it redraw when it changes
+  private addingEvent = signal(false);
+  get isAddingEvent() {
+    return this.addingEvent();
+  }
+  set isAddingEvent(value: boolean) {
+    this.addingEvent.set(value);
+  }
 
   async getSettings() {
     return this.calendarAPIService.getSettings();

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, HostListener, NgZone, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, NgZone, ViewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import moment from 'moment';
 import * as lucide from 'lucide';
@@ -44,7 +44,6 @@ function savedYear(): number | null {
   selector: 'app-home',
   imports: [IconComponent, SwipeDirective, RouterLink, MonthComponent, WindowContainerComponent, DatePickerComponent, SearchComponent],
   templateUrl: './home.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './home.component.css',
 })
 export class HomeComponent {
@@ -245,7 +244,11 @@ export class HomeComponent {
     const rect = document.querySelector('app-day .today')?.getBoundingClientRect();
     const top = document.querySelector('app-home .topbar')?.getBoundingClientRect().bottom ?? 0;
     const inView = rect != null && rect.bottom > top && rect.top < innerHeight;
-    if (inView !== this.todayInView) this.ngZone.run(() => (this.todayInView = inView));
+    if (inView !== this.todayInView)
+      this.ngZone.run(() => {
+        this.todayInView = inView;
+        this.cdr.markForCheck();
+      });
   }
 
   @HostListener('document:keydown.escape', ['$event'])
@@ -267,6 +270,7 @@ export class HomeComponent {
       this.currentYear = new Date().getFullYear();
       this.buildMonths();
       this.loadEventsIntoCalendars();
+      this.cdr.markForCheck();
     });
     requestAnimationFrame(() => this.checkToday());
   }
@@ -320,6 +324,8 @@ export class HomeComponent {
     if (!this.drag) this.countdowns.refresh(events);
     this.updateBadge();
     this.scheduleNotifications();
+    // Called after awaits and from other windows' callbacks, which OnPush doesn't notice by itself
+    this.cdr.markForCheck();
   }
 
   private notifyTimer = 0;
@@ -455,6 +461,7 @@ export class HomeComponent {
     } finally {
       landed = true;
       if (year === this.year) this.isLoading = false;
+      this.cdr.markForCheck();
     }
 
     for (const neighbour of [year - 1, year + 1]) {
@@ -810,6 +817,7 @@ export class HomeComponent {
     if (this.drag && this.events !== this.drag.before) this.setEvents(this.drag.before);
     this.drag = null;
     this.dragging = false;
+    this.cdr.markForCheck();
   }
 
   private endDrag(up: PointerEvent) {
@@ -817,6 +825,7 @@ export class HomeComponent {
     if (!drag || drag.to === drag.from) return this.resetDrag();
     this.drag = null;
     this.dragging = false;
+    this.cdr.markForCheck();
     this.countdowns.refresh(this.events);
     const side = up.clientX < innerWidth / 2 ? 'right' : 'left';
     this.openNewEvent(this.events.find((e) => e.id === TEMP_EVENT_ID) as EventDisplayDetails, side);

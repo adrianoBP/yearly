@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { placePopover } from '../date-picker/date-picker.component';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -31,7 +31,6 @@ let nextId = 0;
 @Component({
   selector: 'app-time-picker',
   templateUrl: './time-picker.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './time-picker.component.css',
 })
 export class TimePickerComponent {

@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import type * as maplibre from 'maplibre-gl';
 import * as lucide from 'lucide';
 import moment from 'moment';
@@ -139,7 +139,6 @@ function loadMapLibre() {
   selector: 'app-route-map',
   imports: [IconComponent, DatePickerComponent],
   templateUrl: './route-map.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './route-map.component.css',
 })
 export class RouteMapComponent implements AfterViewInit, OnDestroy {
@@ -186,7 +185,11 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private resizer = new ResizeObserver(() => {
     this.map?.resize();
     // A fit asked for while the panel was still growing in was skipped: retry now there's room
-    if (this.ready && !this.framed) this.ngZone.run(() => this.frame());
+    if (this.ready && !this.framed)
+      this.ngZone.run(() => {
+        this.frame();
+        this.cdr.markForCheck();
+      });
   });
   /** Bumped on every change of days, so a slow lookup for old days doesn't draw */
   private run = 0;
@@ -202,7 +205,9 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     public windowsService: WindowsService,
     private weatherService: WeatherService,
     private sync: SyncService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    /** Places, paths and the map arrive after awaits, which OnPush doesn't notice by itself */
+    private cdr: ChangeDetectorRef
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as RouteMapParameters;
     // Choices for these days arriving from another device while the map is open replace the ones shown, if newer
@@ -210,6 +215,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       const newer = this.days().filter((day) => (this.sync.routesFor(day)?.at ?? 0) > (this.choicesAt[day] ?? 0));
       newer.forEach((day) => this.applyChoices(day));
       if (newer.length && !this.finding()) this.findPaths();
+      this.cdr.markForCheck();
     });
     this.from = this.to = toDateKey(this.parameters.date);
   }
@@ -392,6 +398,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       const place = await this.weatherService.geocode(stop.place!).catch(() => null);
       if (run !== this.run) return;
       stop.at = place ? [place.lon, place.lat] : undefined;
+      this.cdr.markForCheck();
       if (place) this.draw();
     }
     this.findPaths();
@@ -526,6 +533,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       this.drawPaths();
     }
     this.routing = false;
+    this.cdr.markForCheck();
   }
 
   /**
@@ -561,6 +569,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   private async drawPaths() {
     await this.loaded;
     (this.map?.getSource('route') as maplibre.GeoJSONSource | undefined)?.setData(this.route());
+    this.cdr.markForCheck();
   }
 
   /** Pins and the dashed line through them in order, and the view fitted around them */
@@ -569,6 +578,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     (this.map?.getSource('stops') as maplibre.GeoJSONSource | undefined)?.setData(this.pins());
     (this.map?.getSource('route') as maplibre.GeoJSONSource | undefined)?.setData(this.route());
     this.frame();
+    this.cdr.markForCheck();
   }
 
   /** Fits the view around the found pins; MapLibre silently skips a fit while the map is smaller than its padding */

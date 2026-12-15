@@ -1,4 +1,4 @@
-import { Injectable, Injector } from '@angular/core';
+import { Injectable, Injector, signal } from '@angular/core';
 import { UtilService } from '../util.service';
 import { MockUserService } from '../mock/user.service';
 import { GoogleUserService } from '../google/user.service';
@@ -18,7 +18,14 @@ export class UserService {
 
   private userService: GoogleUserService | MockUserService;
 
-  emailAddress: string = '';
+  // A signal behind a plain property, so OnPush templates showing it redraw once it loads
+  private email = signal('');
+  get emailAddress() {
+    return this.email();
+  }
+  set emailAddress(value: string) {
+    this.email.set(value);
+  }
 
   async loadUserInfo(): Promise<void> {
     const user = await this.userService.getUserInfo();

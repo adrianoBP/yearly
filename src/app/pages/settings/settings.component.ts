@@ -1,4 +1,4 @@
-import { Component, isDevMode, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, isDevMode, inject } from '@angular/core';
 import { CalendarService } from '../../services/api/calendar.service';
 
 import { GoogleCalendar } from '../../services/google/calendar.service';
@@ -36,7 +36,6 @@ type toggleSettingType = 'allowed' | 'recurring' | 'birthdays' | 'declined-event
   selector: 'app-settings',
   imports: [IconComponent, RouterLink, DatePipe, DecimalPipe],
   templateUrl: './settings.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.component.css',
 })
 export class SettingsComponent {
@@ -49,6 +48,9 @@ export class SettingsComponent {
     public sync: SyncService,
     public notifications: NotificationsService
   ) {}
+
+  /** Redraws after the awaits below: OnPush only notices this view's own events */
+  private cdr = inject(ChangeDetectorRef);
 
   // ---- Notifications on this device ----
 
@@ -78,6 +80,7 @@ export class SettingsComponent {
       this.pushBusy = false;
       // A refused permission leaves the state as it was, so put the switch back
       input.checked = this.notifications.state === 'on';
+      this.cdr.markForCheck();
     }
   }
 
@@ -93,6 +96,7 @@ export class SettingsComponent {
       this.pushMessage = String(e);
     } finally {
       this.pushBusy = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -161,6 +165,7 @@ export class SettingsComponent {
       this.testResults[id] = { ok: false, message: String(message) };
     } finally {
       this.testing[id] = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -193,6 +198,7 @@ export class SettingsComponent {
           showDeclinedEvents: false,
         });
     }
+    this.cdr.markForCheck();
   }
 
   isCalendarAllowed(calendarId: string) {

@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -24,7 +24,6 @@ const REGION_NAMES: Record<string, string> = {
   selector: 'app-leave-planner',
   imports: [FormsModule, IconComponent],
   templateUrl: './leave-planner.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './leave-planner.component.css',
 })
 export class LeavePlannerComponent {
@@ -43,6 +42,8 @@ export class LeavePlannerComponent {
   error = '';
 
   private today = moment().format('YYYY-MM-DD');
+  /** Redraws once the holidays arrive: OnPush only notices this view's own events */
+  private cdr = inject(ChangeDetectorRef);
 
   constructor(
     public windowsService: WindowsService,
@@ -60,7 +61,8 @@ export class LeavePlannerComponent {
     this.integrations
       .fetchCached<{ countryCode: string; name: string }[]>(`${NAGER}/AvailableCountries`, 'nager:countries', MONTH)
       .then((countries) => (this.countries = countries.sort((a, b) => a.name.localeCompare(b.name))))
-      .catch(() => (this.countries = [{ countryCode: this.country, name: this.country }]));
+      .catch(() => (this.countries = [{ countryCode: this.country, name: this.country }]))
+      .finally(() => this.cdr.markForCheck());
     await this.load();
   }
 
@@ -118,6 +120,7 @@ export class LeavePlannerComponent {
       this.bridges = [];
     } finally {
       this.isLoading = false;
+      this.cdr.markForCheck();
     }
   }
 

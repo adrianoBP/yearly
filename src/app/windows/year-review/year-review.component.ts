@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component } from '@angular/core';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
 import moment from 'moment';
@@ -20,7 +20,6 @@ export interface YearReviewParameters extends WindowParameters {
   selector: 'app-year-review',
   imports: [IconComponent, BarChartComponent, YearHeatmapComponent],
   templateUrl: './year-review.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './year-review.component.css',
 })
 export class YearReviewComponent {

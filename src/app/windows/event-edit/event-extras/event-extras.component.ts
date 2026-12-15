@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, OnDestroy, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, SimpleChanges, inject } from '@angular/core';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import moment from 'moment';
@@ -29,7 +29,6 @@ interface Leg {
   selector: 'app-event-extras',
   imports: [IconComponent],
   templateUrl: './event-extras.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './event-extras.component.css',
 })
 export class EventExtrasComponent implements OnChanges, OnDestroy {
@@ -72,6 +71,9 @@ export class EventExtrasComponent implements OnChanges, OnDestroy {
   private timer?: ReturnType<typeof setTimeout>;
   /** Drops answers to requests that a newer change has overtaken */
   private loadId = 0;
+  /** Each answer arrives on its own after a timer or a request: OnPush only notices this view's own events */
+  private cdr = inject(ChangeDetectorRef);
+  private redraw = () => this.cdr.markForCheck();
 
   describe = describeWeather;
   warnings = weatherWarnings;
@@ -113,6 +115,7 @@ export class EventExtrasComponent implements OnChanges, OnDestroy {
     this.isRefreshing = true;
     await this.loadFlight(this.loadId, true);
     this.isRefreshing = false;
+    this.redraw();
   }
 
   /** Anything that can't be known (too far ahead, unknown place, no key, offline) simply isn't shown */
@@ -125,10 +128,17 @@ export class EventExtrasComponent implements OnChanges, OnDestroy {
     this.crowds = [];
     this.home = null;
     this.isLoading = false;
+    this.redraw();
     if (!this.start || !this.end) return;
-    const places = Promise.all([this.loadWeather(id), this.loadTravel(id), this.loadCrowds(id)]);
+    const places = Promise.all([this.loadWeather(id), this.loadTravel(id), this.loadCrowds(id)].map((p) => p.finally(this.redraw)));
     this.isLoading = true;
-    await Promise.all([places.finally(() => id === this.loadId && (this.isLoading = false)), this.loadFlight(id)]);
+    await Promise.all([
+      places.finally(() => {
+        if (id === this.loadId) this.isLoading = false;
+        this.redraw();
+      }),
+      this.loadFlight(id).finally(this.redraw),
+    ]);
   }
 
   private get timed() {

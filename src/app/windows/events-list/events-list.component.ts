@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import moment, { Moment } from 'moment';
 import { WindowParameters, WindowsService } from '../windows.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
@@ -107,7 +107,6 @@ const SNAP = 15;
   selector: 'app-events-list',
   imports: [IconComponent, SwipeDirective],
   templateUrl: './events-list.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './events-list.component.css',
 })
 export class EventsListComponent implements OnInit, OnDestroy {
@@ -187,6 +186,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     // Phones: the column may be taller than the panel, so start where the day is happening
     setTimeout(() => this.host.nativeElement.querySelector('.now, .block')?.scrollIntoView({ block: 'center' }));
     this.availableCalendars = await this.calendarService.getCalendars();
+    this.cdr.markForCheck();
   }
 
   ngOnDestroy(): void {
@@ -245,6 +245,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     // A name fits where no event is drawn within 10 minutes of the task
     for (const task of this.tasks)
       task.fits = !this.blocks.some((b) => task.at >= b.start - 10 && task.at <= Math.max(b.end, b.start + minLength) + 10);
+    // Runs from pointer listeners, the ResizeObserver and finished saves, which OnPush doesn't notice by itself
+    this.cdr.markForCheck();
   }
 
   /** Every 2 hours (3 for a long day), and always the first and last hour shown, which change with the expand */
@@ -263,6 +265,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
   private tickClock() {
     const now = moment();
     this.now = now.isSame(this.parameters.date, 'day') ? this.minutes(now) : null;
+    this.cdr.markForCheck();
   }
 
   // ---- Day navigation ----
@@ -342,8 +345,12 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   private say(text: string, action?: { label: string; run: () => void }, ok = false) {
     this.message = { text, action, ok };
+    this.cdr.markForCheck();
     clearTimeout(this.messageTimer);
-    this.messageTimer = setTimeout(() => (this.message = null), action ? 8000 : 3000);
+    this.messageTimer = setTimeout(() => {
+      this.message = null;
+      this.cdr.markForCheck();
+    }, action ? 8000 : 3000);
   }
 
   // ---- Undo ----
@@ -451,7 +458,10 @@ export class EventsListComponent implements OnInit, OnDestroy {
     const timer = setTimeout(() => {
       stop();
       navigator.vibrate?.(15);
-      this.ngZone.run(lift);
+      this.ngZone.run(() => {
+        lift();
+        this.cdr.markForCheck();
+      });
     }, LONG_PRESS_MS);
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', stop);
@@ -492,6 +502,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       target.removeEventListener('pointercancel', up);
       target.removeEventListener('touchmove', hold);
       this.dragging = null;
+      this.cdr.markForCheck();
       if (!moved && !lifted) return;
       // The click that ends a drag or a long press isn't a click (and when none comes, the next one is)
       // A phone's click can come a little after the release
@@ -881,6 +892,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     } catch (e) {
       if (e === NEEDS_TASKS_ACCESS) this.askForTasksAccess();
       else console.warn('Could not load tasks', e);
+    } finally {
+      this.cdr.markForCheck();
     }
   }
 
@@ -925,12 +938,14 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.draggingTask = task;
       const delta = Math.round((e.clientY - down.clientY) / perMinute / SNAP) * SNAP;
       task.at = Math.min(to, Math.max(from, at0 + delta));
+      this.cdr.markForCheck();
     };
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
       this.draggingTask = null;
+      this.cdr.markForCheck();
       if (!moved) return;
       // The click that ends the drag may land on the row rather than the tick: only skip it if it comes straight away
       this.dragged = true;
@@ -971,7 +986,10 @@ export class EventsListComponent implements OnInit, OnDestroy {
     this.openTask = null;
     if ('event' in task) {
       this.flashedTask = task;
-      setTimeout(() => this.flashedTask === task && (this.flashedTask = null), 1300);
+      setTimeout(() => {
+        if (this.flashedTask === task) this.flashedTask = null;
+        this.cdr.markForCheck();
+      }, 1300);
     }
     const date = this.parameters.date;
     this.change(
