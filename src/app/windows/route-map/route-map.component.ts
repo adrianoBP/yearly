@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import type * as maplibre from 'maplibre-gl';
 import * as lucide from 'lucide';
 import moment from 'moment';
@@ -139,6 +139,7 @@ function loadMapLibre() {
   selector: 'app-route-map',
   imports: [IconComponent, DatePickerComponent],
   templateUrl: './route-map.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './route-map.component.css',
 })
 export class RouteMapComponent implements AfterViewInit, OnDestroy {

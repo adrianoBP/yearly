@@ -1,6 +1,6 @@
 
 import { mapsUrl } from '../../features/itinerary';
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -39,6 +39,7 @@ export interface EditEventParameters extends WindowParameters {
   selector: 'app-event-edit',
   imports: [FormsModule, IconComponent, DatePickerComponent, TimePickerComponent, EventExtrasComponent],
   templateUrl: './event-edit.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './event-edit.component.css',
 })
 export class EventEditComponent {

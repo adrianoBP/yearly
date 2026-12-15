@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -24,6 +24,7 @@ const REGION_NAMES: Record<string, string> = {
   selector: 'app-leave-planner',
   imports: [FormsModule, IconComponent],
   templateUrl: './leave-planner.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './leave-planner.component.css',
 })
 export class LeavePlannerComponent {

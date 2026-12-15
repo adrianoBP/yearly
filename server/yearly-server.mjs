@@ -49,6 +49,8 @@ const MAX_AHEAD = 8 * DAY;
 const DEVICE_EXPIRY = 60 * DAY;
 const MAX_BODY = 64 * 1024;
 const MAX_SESSIONS = 1000;
+/** New devices and sessions one network may add a day, so nobody can fill the tables alone */
+const MAX_NEW_PER_DAY = 20;
 /** A session unused this long is forgotten; Google drops refresh tokens unused for six months anyway */
 const SESSION_EXPIRY = 180 * DAY;
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -60,6 +62,22 @@ const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/,
 const b64url = (data) => Buffer.from(data).toString('base64url');
 const unb64url = (text) => Buffer.from(text, 'base64url');
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest();
+
+/** What one visitor controls: an IPv4 address, or a whole IPv6 /64 (every home and server gets one) */
+export function network(ip) {
+  if (!ip.includes(':') || ip.includes('.')) return ip; // IPv4, or IPv4 written as IPv6
+  const [head, tail] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
+
+/** Makes room in a full table by dropping the entry least recently used */
+function dropOldest(table, field) {
+  const oldest = Object.keys(table).reduce((a, b) => (table[a][field] <= table[b][field] ? a : b));
+  delete table[oldest];
+}
 
 // ---- Pass-through ----
 
@@ -188,7 +206,8 @@ export function cleanAlerts(alerts, now) {
     const { id, at, title, body, url } = alert ?? {};
     if (typeof id !== 'string' || typeof title !== 'string' || typeof body !== 'string' || !Number.isFinite(at)) return null;
     if (at <= now || at > now + MAX_AHEAD) continue;
-    const path = typeof url === 'string' && /^\/(?!\/)/.test(url) ? url.slice(0, 200) : '/home';
+    // Browsers read "/\" like "//", the start of another site's address
+    const path = typeof url === 'string' && /^\/(?![/\\])/.test(url) ? url.slice(0, 200) : '/home';
     clean.push({ id: id.slice(0, 100), at, title: title.slice(0, 100), body: body.slice(0, 300), url: path });
   }
   return clean.sort((a, b) => a.at - b.at);
@@ -232,10 +251,15 @@ function writeJson(file, data) {
 async function readBody(req) {
   const chunks = [];
   let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > MAX_BODY) throw 413;
-    chunks.push(chunk);
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BODY) throw 413;
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    // The client hung up mid-body: callers answer with what's thrown, so it must be a status
+    throw typeof error === 'number' ? error : 400;
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -275,6 +299,13 @@ export function createServer({
 
   const hits = new Map();
   setInterval(() => hits.clear(), MINUTE).unref();
+  /** network → devices and sessions it added today */
+  const added = new Map();
+  setInterval(() => added.clear(), DAY).unref();
+  const mayAdd = (net) => {
+    added.set(net, (added.get(net) ?? 0) + 1);
+    return added.get(net) <= MAX_NEW_PER_DAY;
+  };
 
   /** Delivers one alert; a subscription the push service no longer knows is forgotten */
   async function deliver(id, alert) {
@@ -328,7 +359,7 @@ export function createServer({
     res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
   };
 
-  async function push(req, res, pathname) {
+  async function push(req, res, pathname, net) {
     if (pathname === '/push/key' && req.method === 'GET') return end(res, 200, { publicKey: vapid.publicKey });
 
     const match = pathname.match(/^\/push\/devices\/([A-Za-z0-9_-]{16,64})(\/test)?$/);
@@ -348,7 +379,9 @@ export function createServer({
       }
       const alerts = cleanAlerts(body?.alerts, now());
       if (!validSubscription(body?.subscription) || alerts == null) return end(res, 400);
-      if (!device && Object.keys(devices).length >= MAX_DEVICES) return end(res, 507);
+      if (!device && !mayAdd(net)) return end(res, 429);
+      // The dropped device comes back by itself: the app sends its alerts again each time it opens
+      if (!device && Object.keys(devices).length >= MAX_DEVICES) dropOldest(devices, 'updatedAt');
       const { endpoint, keys } = body.subscription;
       devices[id] = {
         tokenHash: device?.tokenHash ?? sha256(token).toString('hex'),
@@ -382,7 +415,7 @@ export function createServer({
     return end(res, 405);
   }
 
-  async function auth(req, res, pathname, origin) {
+  async function auth(req, res, pathname, origin, net) {
     if (req.method !== 'POST') return end(res, 405);
     if (!google.clientId || !google.clientSecret) return end(res, 503, { error: 'not_configured' });
     const client = { client_id: google.clientId, client_secret: google.clientSecret };
@@ -398,7 +431,7 @@ export function createServer({
       // Only the app's own pages may finish a sign-in, and Google checks the same address against its list
       if (typeof code !== 'string' || code.length > 1000 || redirectUri !== `${origin}/`) return end(res, 400);
       if (typeof codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) return end(res, 400);
-      if (Object.keys(sessions).length >= MAX_SESSIONS) return end(res, 507);
+      if (!mayAdd(net)) return end(res, 429);
       let answer;
       try {
         answer = await googleRequest(GOOGLE_TOKEN_URL, {
@@ -415,6 +448,8 @@ export function createServer({
       // Google only sends one with consent asked (prompt=consent), which the app always does
       if (!answer.body.refresh_token) return end(res, 400, { error: 'no_refresh_token' });
       const session = b64url(crypto.randomBytes(32));
+      // Full: the device that went longest without opening Yearly signs in again next time
+      if (Object.keys(sessions).length >= MAX_SESSIONS) dropOldest(sessions, 'usedAt');
       sessions[sha256(session).toString('hex')] = { sealed: sealToken(answer.body.refresh_token, session), usedAt: now() };
       saveSessions();
       return end(res, 200, { session, accessToken: answer.body.access_token, expiresIn: answer.body.expires_in });
@@ -457,7 +492,7 @@ export function createServer({
     return end(res, 404);
   }
 
-  const server = http.createServer(async (req, res) => {
+  async function handle(req, res) {
     const origin = req.headers.origin ?? '';
     if (origins.includes(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -478,12 +513,22 @@ export function createServer({
     // Behind Apache every request comes from this machine; Apache adds the visitor's address last in X-Forwarded-For
     const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
     const ip = (local && req.headers['x-forwarded-for']?.split(',').pop()?.trim()) || req.socket.remoteAddress || '';
-    hits.set(ip, (hits.get(ip) ?? 0) + 1);
-    if (hits.get(ip) > RATE_LIMIT) return end(res, 429);
+    const net = network(ip);
+    hits.set(net, (hits.get(net) ?? 0) + 1);
+    if (hits.get(net) > RATE_LIMIT) return end(res, 429);
 
-    if (isAuth) return auth(req, res, pathname, origin);
-    return isPush ? push(req, res, pathname) : passThrough(req, res);
-  });
+    if (isAuth) return auth(req, res, pathname, origin, net);
+    return isPush ? push(req, res, pathname, net) : passThrough(req, res);
+  }
+
+  // A mistake in one request (or a full disk) answers 500 instead of stopping the server for everyone
+  const server = http.createServer((req, res) =>
+    handle(req, res).catch((error) => {
+      console.error(error);
+      if (res.headersSent) res.destroy();
+      else end(res, 500);
+    })
+  );
 
   return { server, tick, vapid, devices: () => devices, sessions: () => sessions };
 }
@@ -491,5 +536,6 @@ export function createServer({
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
   const { server, tick } = createServer();
   setInterval(tick, 30_000);
-  server.listen(PORT, () => console.log(`Yearly server on :${PORT} for ${ALLOWED_ORIGINS.join(', ')}, data in ${path.resolve(DATA_DIR)}`));
+  // Local only: visitors come through Apache, with HTTPS
+  server.listen(PORT, '127.0.0.1', () => console.log(`Yearly server on :${PORT} for ${ALLOWED_ORIGINS.join(', ')}, data in ${path.resolve(DATA_DIR)}`));
 }

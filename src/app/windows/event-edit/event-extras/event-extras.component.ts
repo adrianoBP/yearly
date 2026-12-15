@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import moment from 'moment';
@@ -29,6 +29,7 @@ interface Leg {
   selector: 'app-event-extras',
   imports: [IconComponent],
   templateUrl: './event-extras.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './event-extras.component.css',
 })
 export class EventExtrasComponent implements OnChanges, OnDestroy {

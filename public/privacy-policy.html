@@ -151,7 +151,7 @@ li + li {
 <article class="policy">
   <h1>Privacy Policy</h1>
   <!-- The deploy (.github/workflows/deploy.yml) puts the release version here before building -->
-  <p class="meta">Effective as of 29 November 2026 · Yearly <span>v0.0.0-dev</span></p>
+  <p class="meta">Effective as of 15 December 2026 · Yearly <span>v0.0.0-dev</span></p>
 
   <p>This privacy policy explains how Yearly (the "Application"), a web app at
     <a href="https://yearly.adrianobp.dev">yearly.adrianobp.dev</a> that shows your Google Calendar one year per page,
@@ -298,12 +298,13 @@ li + li {
   <section>
     <h2>6. Data retention policy</h2>
     <ul>
-      <li>Your calendars and events stay in your Google Calendar. The Service Provider's server never stores them.</li>
+      <li>Your calendars and events stay in your Google Calendar. The Service Provider's server never stores them, except
+        the title of an upcoming event in a notification alert, if you turn notifications on (section 4).</li>
       <li>Your settings stay in your browser and in the hidden app folder in your Google Drive until you delete them.</li>
       <li>The encrypted sign-in token is deleted when you log out, or automatically after 180 days without use.</li>
       <li>Notification alerts are deleted once sent. A device's notification data is deleted when you turn
         notifications off or log out, or automatically after 60 days without use.</li>
-      <li>IP addresses are only held in memory and are never stored.</li>
+      <li>IP addresses are only held in the Service Provider's server's memory, for up to a day, and are never stored.</li>
     </ul>
     <p>To have any data the Service Provider holds about you deleted, log out of the Application or email
       <a href="mailto:adriano.boccardo@gmail.com">adriano.boccardo@gmail.com</a>, and it will be deleted within 30
@@ -330,7 +331,9 @@ li + li {
         server alone.</li>
       <li>Data on the server is stored in files only the server process can read, on a machine only the Service Provider
         can access.</li>
-      <li>Notifications are end-to-end encrypted so that only your device can read them.</li>
+      <li>Notifications are encrypted on their way from the Service Provider's server to your device, so the push service
+        that delivers them (for example Google's or Apple's) can't read them. Until it's sent, an alert is kept on the
+        server unencrypted.</li>
     </ul>
   </section>
 

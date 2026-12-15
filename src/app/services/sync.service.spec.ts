@@ -37,7 +37,7 @@ describe('SyncService routes', () => {
 
   it("brings another device's choices and says so", async () => {
     remote!.routes = { '2026-12-19': { mode: 'transit', legs: { x2: 'foot' }, at: 5 } };
-    const synced = jasmine.createSpy('synced');
+    const synced = vi.fn();
     sync.routesSynced.subscribe(synced);
     await sync.sync();
     expect(sync.routesFor('2026-12-19')).toEqual({ mode: 'transit', legs: { x2: 'foot' }, at: 5 });

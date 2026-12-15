@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, input } from '@angular/core';
+import { Component, ElementRef, effect, inject, input, ChangeDetectionStrategy } from '@angular/core';
 import { IconNode } from 'lucide';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -10,6 +10,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 @Component({
   selector: 'svg[appIcon]',
   template: '',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: {
     class: 'lucide',
     viewBox: '0 0 24 24',

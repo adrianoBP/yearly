@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, Output, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import moment from 'moment';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
@@ -33,6 +33,7 @@ interface Result {
   selector: 'app-search',
   imports: [IconComponent],
   templateUrl: './search.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './search.component.css',
 })
 export class SearchComponent {

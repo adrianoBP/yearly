@@ -7,7 +7,7 @@ import { WindowsService } from './windows/windows.service';
 
 describe('AppComponent', () => {
   it('looks for a new version when the app comes back on screen', () => {
-    const swUpdate = { isEnabled: true, versionUpdates: NEVER, checkForUpdate: jasmine.createSpy().and.resolveTo(false) };
+    const swUpdate = { isEnabled: true, versionUpdates: NEVER, checkForUpdate: vi.fn().mockResolvedValue(false) };
     TestBed.configureTestingModule({
       imports: [AppComponent],
       providers: [provideRouter([]), { provide: SwUpdate, useValue: swUpdate }, { provide: WindowsService, useValue: {} }],

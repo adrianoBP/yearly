@@ -53,6 +53,8 @@ cat > /etc/systemd/system/yearly.service <<EOF
 [Unit]
 Description=Yearly server
 After=network-online.target
+# Never give up restarting (systemd's default stops after 5 crashes in 10 seconds)
+StartLimitIntervalSec=0
 
 [Service]
 Environment=PORT=$PORT
@@ -62,6 +64,7 @@ ExecStart=$NODE /opt/yearly/yearly-server.mjs
 StateDirectory=yearly
 DynamicUser=yes
 Restart=on-failure
+RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
@@ -90,6 +93,15 @@ EOF
   fi
   systemctl reload apache2
 fi
+# No access log: it would keep every visitor's IP address, and the API keys some services take in the address, which
+# the privacy policy promises aren't kept. Also fixes sites made before; certbot copies the line into its HTTPS site.
+for conf in "$SITE" /etc/apache2/sites-available/yearly-api-le-ssl.conf; do
+  if [ -f "$conf" ] && ! grep -q CustomLog "$conf"; then
+    sed -i 's|^\(\s*\)ServerName .*|&\n\1CustomLog /dev/null common|' "$conf"
+    NO_LOG_ADDED=1
+  fi
+done
+[ -z "${NO_LOG_ADDED:-}" ] || systemctl reload apache2
 
 # 3. HTTPS: a free Let's Encrypt certificate, tried on every run until there is one; certbot renews it by itself
 if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then

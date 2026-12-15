@@ -9,18 +9,18 @@ describe('bucketEventsByDay', () => {
   it('treats an all-day end at midnight as exclusive', () => {
     const map = bucketEventsByDay([ev('a', '2025-03-01', '2025-03-04')], 2025);
     const days = ['2-1', '2-2', '2-3'];
-    expect(days.every((k) => map.get(k)?.length === 1)).toBeTrue();
-    expect(map.has('2-4')).toBeFalse();
-    expect(map.get('2-1')![0].isFirstDay).toBeTrue();
-    expect(map.get('2-3')![0].isLastDay).toBeTrue();
+    expect(days.every((k) => map.get(k)?.length === 1)).toBe(true);
+    expect(map.has('2-4')).toBe(false);
+    expect(map.get('2-1')![0].isFirstDay).toBe(true);
+    expect(map.get('2-3')![0].isLastDay).toBe(true);
     expect(map.get('2-1')![0].duration).toBe(3);
   });
 
   it('clamps events crossing year boundaries without marking ends', () => {
     const map = bucketEventsByDay([ev('a', '2024-12-30', '2026-01-02')], 2025);
     expect(map.size).toBe(365);
-    expect(map.get(dayKey(new Date(2025, 0, 1)))![0].isFirstDay).toBeFalse();
-    expect(map.get(dayKey(new Date(2025, 11, 31)))![0].isLastDay).toBeFalse();
+    expect(map.get(dayKey(new Date(2025, 0, 1)))![0].isFirstDay).toBe(false);
+    expect(map.get(dayKey(new Date(2025, 11, 31)))![0].isLastDay).toBe(false);
   });
 
   it('keeps a timed event on its day and gives overlapping events separate lanes', () => {
@@ -29,7 +29,7 @@ describe('bucketEventsByDay', () => {
       2025
     );
     expect(map.get('5-10')!.map((e) => [e.id, e.lane])).toEqual([['long', 0], ['short', 1]]);
-    expect(map.get('5-10')![1].isFirstDay && map.get('5-10')![1].isLastDay).toBeTrue();
+    expect(map.get('5-10')![1].isFirstDay && map.get('5-10')![1].isLastDay).toBe(true);
   });
 
   it('keeps an event in the same lane on every day and reuses freed lanes', () => {

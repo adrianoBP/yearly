@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanAlerts, createServer, encrypt, openToken, sealToken, upstreamUrl, validSubscription, vapidAuthorization } from './yearly-server.mjs';
+import { cleanAlerts, createServer, encrypt, network, openToken, sealToken, upstreamUrl, validSubscription, vapidAuthorization } from './yearly-server.mjs';
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'yearly-'));
 const ORIGIN = 'http://localhost:4200';
@@ -111,12 +112,13 @@ test('accepts only real push services and sane alerts', () => {
     [
       { id: 'b', at: now + 2 * 3600_000, title: 'Later', body: 'x', url: '//evil.example' },
       { id: 'a', at: now + 3600_000, title: 'Soon', body: 'x', url: '/home' },
+      { id: 'c', at: now + 3 * 3600_000, title: 'Sneaky', body: 'x', url: '/\\evil.example' },
       { id: 'past', at: now - 1, title: 'Past', body: 'x' },
       { id: 'far', at: now + 30 * 86_400_000, title: 'Far', body: 'x' },
     ],
     now
   );
-  assert.deepEqual(alerts.map((a) => [a.id, a.url]), [['a', '/home'], ['b', '/home']]);
+  assert.deepEqual(alerts.map((a) => [a.id, a.url]), [['a', '/home'], ['b', '/home'], ['c', '/home']]);
   assert.equal(cleanAlerts([{ id: 1 }], now), null);
   assert.equal(cleanAlerts('nope', now), null);
 });
@@ -254,6 +256,56 @@ test('unused sessions expire', async () => {
     app.sessions().recent = { sealed: '', usedAt: clock.now - 24 * 3600 * 1000 };
     await app.tick();
     assert.deepEqual(Object.keys(app.sessions()), ['recent']);
+  } finally {
+    close();
+  }
+});
+
+test('a client hanging up mid-request does not stop the server', async () => {
+  const { app, call, close } = await start();
+  try {
+    for (const [method, url] of [['PUT', '/push/devices/device-1234567890ab'], ['POST', '/auth/token']]) {
+      const socket = net.connect(app.server.address().port, 'localhost');
+      socket.write(`${method} ${url} HTTP/1.1\r\nHost: x\r\nOrigin: ${ORIGIN}\r\nAuthorization: Bearer secret-token-1234567890\r\nContent-Length: 5000\r\n\r\n{"a":`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      socket.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal((await call('GET', '/push/key')).status, 200);
+  } finally {
+    close();
+  }
+});
+
+test('IPv6 visitors count per /64', () => {
+  assert.equal(network('203.0.113.7'), '203.0.113.7');
+  assert.equal(network('::ffff:203.0.113.7'), '::ffff:203.0.113.7');
+  assert.equal(network('2001:db8:0:1::5'), '2001:db8:0:1::/64');
+  assert.equal(network('2001:db8:0:1:ffff:1:2:3'), '2001:db8:0:1::/64');
+  assert.equal(network('::1'), '0:0:0:0::/64');
+});
+
+test('one network cannot fill the tables, and a full table makes room', async () => {
+  const { app, call, close } = await start();
+  const body = { subscription: subscription(), alerts: [] };
+  const add = (i, visitor) => call('PUT', `/push/devices/device-${String(i).padStart(12, '0')}`, { token: 'secret-token-1234567890', body, headers: { 'X-Forwarded-For': visitor } });
+  try {
+    for (let i = 0; i < 20; i++) assert.equal((await add(i, '203.0.113.1')).status, 204);
+    assert.equal((await add(20, '203.0.113.1')).status, 429);
+    // The same /64 counts as one visitor
+    for (let i = 0; i < 20; i++) await add(100 + i, `2001:db8::${i}`);
+    assert.equal((await add(200, '2001:db8::ffff')).status, 429);
+
+    for (let i = 1000; Object.keys(app.devices()).length < 1000; i++) app.devices()[`filler-${i}`] = { updatedAt: Date.now() + i, alerts: [] };
+    assert.equal((await add(300, '203.0.113.2')).status, 204);
+    assert.equal(Object.keys(app.devices()).length, 1000);
+    assert.equal(app.devices()['device-000000000000'], undefined);
+
+    for (let i = 0; i < 1000; i++) app.sessions()[`s${i}`] = { sealed: '', usedAt: Date.now() + i };
+    const signIn = await call('POST', '/auth/token', { body: { code: 'good', redirectUri: `${ORIGIN}/`, codeVerifier: VERIFIER }, headers: { 'X-Forwarded-For': '203.0.113.3' } });
+    assert.equal(signIn.status, 200);
+    assert.equal(Object.keys(app.sessions()).length, 1000);
+    assert.equal(app.sessions().s0, undefined);
   } finally {
     close();
   }

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import moment, { Moment } from 'moment';
 import { WindowParameters, WindowsService } from '../windows.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
@@ -107,6 +107,7 @@ const SNAP = 15;
   selector: 'app-events-list',
   imports: [IconComponent, SwipeDirective],
   templateUrl: './events-list.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './events-list.component.css',
 })
 export class EventsListComponent implements OnInit, OnDestroy {

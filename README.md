@@ -230,6 +230,7 @@ stay out of the repository and are hidden in the public logs.
 | `VPS_HOST` | The server | The VPS's IP address, such as `203.0.113.10` |
 | `VPS_USER` | The server | The user GitHub logs in as: `root`, or a user allowed to run `sudo` without a password. Defaults to `root` |
 | `VPS_SSH_KEY` | The server | The private SSH key GitHub logs in with (see below) |
+| `VPS_HOST_KEY` | The server (recommended) | The VPS's own public key, so GitHub knows it's talking to your VPS and not an impostor (see step 3.6 below). Without it, each deploy trusts whatever key answers |
 | `LETSENCRYPT_EMAIL` | The server's first deploy | Your email address, for the free HTTPS certificate. Setting it means you accept the [Let's Encrypt terms](https://letsencrypt.org/repository/) |
 | `GOOGLE_CLIENT_SECRET` | Staying signed in | The OAuth client's secret, from Google Auth Platform → Clients (see [setup](#set-up-your-own-copy)) |
 
@@ -271,6 +272,34 @@ Without the server secrets, the app still deploys, with the features that need t
    4. **Check it:** `ssh -i yearly-deploy yearly-deploy@203.0.113.10 "sudo -n true && echo ready"` prints `ready`.
    5. **Secrets:** set `VPS_USER` to `yearly-deploy`, and paste the whole of `yearly-deploy` (the private half,
       including its `BEGIN` and `END` lines) into `VPS_SSH_KEY`. Then delete both key files from your computer.
+   6. **Pin the VPS's own key** in `VPS_HOST_KEY`, so a deploy never sends the Google client secret to a machine
+      posing as your VPS. Ask the VPS, the API server at `api.` + your app's domain, not the app's domain itself:
+      that one is Firebase Hosting, which doesn't answer SSH, so `ssh-keyscan` prints nothing for it.
+
+      ```sh
+      ssh-keyscan -t ed25519 api.yearly.your-domain.com
+      ```
+
+      It prints one line: `api.yearly.your-domain.com ssh-ed25519 AAAA…`. If it prints nothing, the VPS isn't
+      reachable on port 22 from where you are (add `-v` to see why). Then check that the key really is your VPS's.
+      The VPS shows a fingerprint (`SHA256:…`), not the key itself, so turn the key into one too before comparing:
+
+      ```sh
+      ssh-keyscan -t ed25519 api.yearly.your-domain.com | ssh-keygen -lf -   # on your computer
+      ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub                       # on the VPS, over your usual login
+      ```
+
+      Both print the same `SHA256:…` when it's genuine.
+
+      For the secret, the line must start with the address in `VPS_HOST`. List both the IP and the name, separated by
+      a comma, and it works whichever `VPS_HOST` holds:
+
+      ```
+      203.0.113.10,api.yearly.your-domain.com ssh-ed25519 AAAA…
+      ```
+
+      If you ever rebuild or replace the VPS, its key changes, and deploys stop with "Host key verification failed"
+      until you redo this step.
 
    Since the install needs root, this user can do anything root can. Its advantage over logging in as `root` is that
    you can remove it, or its key, without touching your own login. To use `root` instead, skip step 2, give the key
@@ -329,7 +358,7 @@ and for checking, uninstalling and what it stores, see [server/README.md](server
 
 ```sh
 npm start                                         # http://localhost:4200
-npx ng test --watch=false --browsers=ChromeHeadless
+npx ng test --watch=false                         # Vitest, in Node (jsdom); no browser needed
 node --test server/yearly-server.test.mjs
 npx ng build
 ```

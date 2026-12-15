@@ -1,4 +1,4 @@
-import { Component, isDevMode } from '@angular/core';
+import { Component, isDevMode, ChangeDetectionStrategy } from '@angular/core';
 import { CalendarService } from '../../services/api/calendar.service';
 
 import { GoogleCalendar } from '../../services/google/calendar.service';
@@ -36,6 +36,7 @@ type toggleSettingType = 'allowed' | 'recurring' | 'birthdays' | 'declined-event
   selector: 'app-settings',
   imports: [IconComponent, RouterLink, DatePipe, DecimalPipe],
   templateUrl: './settings.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './settings.component.css',
 })
 export class SettingsComponent {

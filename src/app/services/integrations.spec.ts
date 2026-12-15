@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Feature, ProviderId, canToggle, featureStatus, missingKeys, periodKey, periodResetDate } from './integrations';
 import { IntegrationsService } from './integrations.service';
@@ -41,11 +41,11 @@ describe('featureStatus', () => {
   it('locks features whose keys are missing, even when switched off', () => {
     const ask = feature([['tomtom']]);
     expect(featureStatus(ask, false, has())).toBe('needs-key');
-    expect(canToggle('needs-key')).toBeFalse();
-    expect(canToggle('soon')).toBeFalse();
+    expect(canToggle('needs-key')).toBe(false);
+    expect(canToggle('soon')).toBe(false);
     expect(featureStatus(ask, false, has('tomtom'))).toBe('off');
-    expect(canToggle('off')).toBeTrue();
-    expect(canToggle('basic')).toBeTrue();
+    expect(canToggle('off')).toBe(true);
+    expect(canToggle('basic')).toBe(true);
   });
 });
 
@@ -73,7 +73,7 @@ describe('IntegrationsService', () => {
     TestBed.configureTestingModule({
       providers: [
         IntegrationsService,
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: UtilService, useValue: { get serverUrl() { return serverUrl; } } },
       ],
@@ -93,7 +93,7 @@ describe('IntegrationsService', () => {
     service.setKey('tomtom', '  abc ');
     expect(service.getKey('tomtom')).toBe('abc');
     service.setKey('tomtom', ' ');
-    expect(service.hasKey('tomtom')).toBeFalse();
+    expect(service.hasKey('tomtom')).toBe(false);
   });
 
   it('counts only network requests and reuses fresh cache', async () => {
@@ -124,10 +124,10 @@ describe('IntegrationsService', () => {
     const limited = service.request('aviationstack', '/flight', { cacheKey: 'k', ttlMs: 0 });
     http.expectOne('/flight').flush({}, { status: 429, statusText: 'Too Many Requests' });
     expect(await limited).toEqual({ status: 'old' });
-    expect(service.usage('aviationstack').limitReached).toBeTrue();
+    expect(service.usage('aviationstack').limitReached).toBe(true);
 
     expect(await service.request('aviationstack', '/flight', { cacheKey: 'k', ttlMs: 0 })).toEqual({ status: 'old' });
-    await expectAsync(service.request('aviationstack', '/other')).toBeRejectedWith('Free limit reached for this period.');
+    await expect(service.request('aviationstack', '/other')).rejects.toEqual('Free limit reached for this period.');
     expect(service.usage('aviationstack').count).toBe(2);
   });
 
@@ -135,43 +135,43 @@ describe('IntegrationsService', () => {
     const request = service.request('tomtom', '/ask');
     const body = { error: { details: [{ violations: [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier' }] }, { retryDelay: '37s' }] } };
     http.expectOne('/ask').flush(body, { status: 429, statusText: 'Too Many Requests' });
-    await expectAsync(request).toBeRejectedWith('Too many requests this minute. Try again in 37 seconds.');
-    expect(service.usage('tomtom').limitReached).toBeFalse();
+    await expect(request).rejects.toEqual('Too many requests this minute. Try again in 37 seconds.');
+    expect(service.usage('tomtom').limitReached).toBe(false);
   });
 
   it('lets a test through after the limit and clears it on success', async () => {
     service.setKey('tomtom', 'k1');
     const limited = service.request('tomtom', '/route');
     http.expectOne('/route').flush({}, { status: 429, statusText: 'Too Many Requests' });
-    await expectAsync(limited).toBeRejected();
+    await expect(limited).rejects.toBeDefined();
 
     const test = service.test('tomtom');
     http.expectOne((r) => r.url.startsWith('https://api.tomtom.com/') && r.url.includes('key=k1')).flush({});
     await test;
-    expect(service.usage('tomtom').limitReached).toBeFalse();
+    expect(service.usage('tomtom').limitReached).toBe(false);
   });
 
   it('explains rejected keys and providers that cannot be tested', async () => {
     service.setKey('ticketmaster', 'bad');
     const test = service.test('ticketmaster');
     http.expectOne((r) => r.url.includes('apikey=bad')).flush({}, { status: 401, statusText: 'Unauthorized' });
-    await expectAsync(test).toBeRejectedWith('The key was rejected.');
-    await expectAsync(service.test('aviationstack')).toBeRejectedWith('Add a key first.');
+    await expect(test).rejects.toEqual('The key was rejected.');
+    await expect(service.test('aviationstack')).rejects.toEqual('Add a key first.');
 
     const rejected = service.request('tomtom', '/models');
     http.expectOne('/models').flush({ error: { message: 'API key not valid.' } }, { status: 400, statusText: 'Bad Request' });
-    await expectAsync(rejected).toBeRejectedWith('API key not valid. (400)');
+    await expect(rejected).rejects.toEqual('API key not valid. (400)');
   });
 
   it('sends server-only services through the pass-through, and only when it is set up', async () => {
     service.setKey('footballdata', 't');
-    expect(service.canUse('footballdata')).toBeFalse();
-    await expectAsync(service.request('footballdata', 'https://api.football-data.org/v4/matches')).toBeRejectedWith(
-      jasmine.stringContaining('Yearly server')
+    expect(service.canUse('footballdata')).toBe(false);
+    await expect(service.request('footballdata', 'https://api.football-data.org/v4/matches')).rejects.toEqual(
+      expect.stringContaining('Yearly server')
     );
 
     serverUrl = 'https://proxy.example';
-    expect(service.canUse('footballdata')).toBeTrue();
+    expect(service.canUse('footballdata')).toBe(true);
     const viaServer = service.request('footballdata', 'https://api.football-data.org/v4/matches', { headers: { 'X-Auth-Token': 't' } });
     const req = http.expectOne('https://proxy.example/api.football-data.org/v4/matches');
     expect(req.request.headers.get('X-Auth-Token')).toBe('t');

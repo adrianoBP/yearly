@@ -23,13 +23,13 @@ const parts: [string, lucide.IconNode, string[]][] = [
 describe('Icon parts', () => {
   for (const [name, icon, expected] of parts) {
     it(name, () => {
-      expect(icon.length).withContext('number of parts').toBe(expected.length);
+      expect(icon.length, 'number of parts').toBe(expected.length);
       // Short labels stand for long paths; only the exact paths and circle centres are compared
       icon.forEach(([tag, attrs], i) => {
         if (expected[i].startsWith('circle ')) expect(`${tag} ${attrs['cx']}`).toBe(expected[i]);
         else if (expected[i] === 'rect') expect(tag).toBe('rect');
         else if (/^[mM][\d.-]/.test(expected[i])) expect(attrs['d']).toBe(expected[i]);
-        else expect(tag).withContext(expected[i]).toBe('path');
+        else expect(tag, expected[i]).toBe('path');
       });
     });
   }

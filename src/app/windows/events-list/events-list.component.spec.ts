@@ -44,7 +44,7 @@ describe('retry', () => {
     expect(await retry(async () => (++calls < 3 ? Promise.reject('blip') : 'ok'), 3, 0)).toBe('ok');
     expect(calls).toBe(3);
     calls = 0;
-    await expectAsync(retry(async () => (calls++, Promise.reject('down')), 3, 0)).toBeRejectedWith('down');
+    await expect(retry(async () => (calls++, Promise.reject('down')), 3, 0)).rejects.toEqual('down');
     expect(calls).toBe(3);
   });
 });

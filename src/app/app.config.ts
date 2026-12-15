@@ -21,7 +21,7 @@ import { WindowsService } from './windows/windows.service';
 import { UtilService } from './services/util.service';
 import { AuthService } from './services/api/auth.service';
 import { UserService } from './services/api/user.service';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideServiceWorker } from '@angular/service-worker';
 
 // Set when building for release (ng build --define, see .github/workflows/deploy.yml), so neither lives in the repository
@@ -57,7 +57,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withPreloading(PreloadAllModules), withViewTransitions()),
     // A sign-in coming back from Google finishes before the first page is picked, so it opens on the calendar
     provideAppInitializer(() => inject(AuthService).init()),
-    provideHttpClient(),
+    provideHttpClient(withXhr()),
     AuthService,
     UserService,
     CalendarService,

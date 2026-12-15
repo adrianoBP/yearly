@@ -21,7 +21,7 @@ describe('parseEventText', () => {
     const parsed = parseEventText("dinner Friday 8pm at Rosie's", ref, 'en-GB')!;
     expect(parsed.title).toBe('Dinner');
     expect(parsed.location).toBe("Rosie's");
-    expect(parsed.allDay).toBeFalse();
+    expect(parsed.allDay).toBe(false);
     expect(parsed.start).toEqual(new Date(2026, 10, 27, 20));
     expect(parsed.end).toEqual(new Date(2026, 10, 27, 21));
   });
@@ -29,7 +29,7 @@ describe('parseEventText', () => {
   it('makes all-day events end at midnight after the last day', () => {
     const parsed = parseEventText('Trip to Rome 20 Dec - 28 Dec', ref, 'en-GB')!;
     expect(parsed.title).toBe('Trip to Rome');
-    expect(parsed.allDay).toBeTrue();
+    expect(parsed.allDay).toBe(true);
     expect(parsed.start).toEqual(new Date(2026, 11, 20));
     expect(parsed.end).toEqual(new Date(2026, 11, 29));
   });
@@ -113,8 +113,8 @@ describe('leave planner', () => {
 
   it('never returns overlapping bridges or ones without a holiday', () => {
     const bridges = findBridges(2026, [...easter, { date: '2026-12-25', name: 'Christmas' }, { date: '2026-12-28', name: 'Boxing Day (substitute)' }]);
-    for (let i = 1; i < bridges.length; i++) expect(bridges[i].start > bridges[i - 1].end).toBeTrue();
-    expect(bridges.every((b) => b.holidays.length > 0 && b.leaveDays.length <= 4)).toBeTrue();
+    for (let i = 1; i < bridges.length; i++) expect(bridges[i].start > bridges[i - 1].end).toBe(true);
+    expect(bridges.every((b) => b.holidays.length > 0 && b.leaveDays.length <= 4)).toBe(true);
   });
 
   it('keeps national holidays plus the chosen region only', () => {
@@ -134,8 +134,8 @@ describe('trips', () => {
   it('counts nights for all-day and timed trips', () => {
     expect(tripNights(event('a', '2026-12-20', '2026-12-29'))).toBe(8);
     expect(tripNights(event('b', '2026-12-20T10:00', '2026-12-22T18:00'))).toBe(2);
-    expect(isTrip(event('c', '2026-12-20', '2026-12-21', { location: 'Rome' }))).toBeFalse();
-    expect(isTrip(event('d', '2026-12-20', '2026-12-22', { location: 'Rome' }))).toBeTrue();
+    expect(isTrip(event('c', '2026-12-20', '2026-12-21', { location: 'Rome' }))).toBe(false);
+    expect(isTrip(event('d', '2026-12-20', '2026-12-22', { location: 'Rome' }))).toBe(true);
   });
 });
 
@@ -170,7 +170,7 @@ describe('yearStats', () => {
     // The trip from last year still marks 1–2 January as busy
     expect(stats.days[0].count).toBe(1);
     expect(stats.days.find((d) => d.date === '2026-12-20')!.count).toBe(2);
-    expect(stats.busiestDays[0]).toEqual(jasmine.objectContaining({ date: '2026-12-20', count: 2 }));
+    expect(stats.busiestDays[0]).toEqual(expect.objectContaining({ date: '2026-12-20', count: 2 }));
     expect(stats.months.map((m) => m.value)).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
     expect(stats.weekdays.length).toBe(7);
     expect(stats.hours[5].value).toBe(1); // 10:00 flight
@@ -228,7 +228,7 @@ describe('flight status', () => {
     const status = parseAviationstack(response, '2026-11-28')!;
     expect(status.label).toBe('Delayed 25 min');
     expect(status.tone).toBe('warn');
-    expect(status.departure).toEqual(jasmine.objectContaining({ gate: '42', terminal: '1', scheduled: '07:00', estimated: '07:25' }));
+    expect(status.departure).toEqual(expect.objectContaining({ gate: '42', terminal: '1', scheduled: '07:00', estimated: '07:25' }));
     expect(status.arrival.baggage).toBe('3');
     expect(parseAviationstack(response, '2026-11-27')!.label).toBe('Landed');
   });
@@ -486,14 +486,14 @@ describe('withoutRepeatedStreet', () => {
 describe('namesPlace', () => {
   it("rejects a namesake that doesn't carry the place's name", () => {
     const farm = 'London Farm, 6511, Dyke Road, Gilmore, Richmond, British Columbia, V7E 2H8, Canada';
-    expect(namesPlace('British Museum, London', farm)).toBeFalse();
-    expect(namesPlace('British Museum, London', 'British Museum, Great Russell Street, London, WC1B 3DG')).toBeTrue();
+    expect(namesPlace('British Museum, London', farm)).toBe(false);
+    expect(namesPlace('British Museum, London', 'British Museum, Great Russell Street, London, WC1B 3DG')).toBe(true);
   });
 
   it('ignores case, punctuation and accents', () => {
-    expect(namesPlace("nando's", "Nando's, Kings Way, Stevenage")).toBeTrue();
-    expect(namesPlace('Cafe Rouge', 'Café Rouge, High Street')).toBeTrue();
-    expect(namesPlace('6 Merchants Walk, Bath', '6, Merchants Walk, Bath, BA1 1AA')).toBeTrue();
+    expect(namesPlace("nando's", "Nando's, Kings Way, Stevenage")).toBe(true);
+    expect(namesPlace('Cafe Rouge', 'Café Rouge, High Street')).toBe(true);
+    expect(namesPlace('6 Merchants Walk, Bath', '6, Merchants Walk, Bath, BA1 1AA')).toBe(true);
   });
 });
 

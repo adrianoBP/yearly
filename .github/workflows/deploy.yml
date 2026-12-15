@@ -12,17 +12,19 @@ on:
 concurrency: deploy
 
 permissions:
-  contents: write # to push the release tag
+  contents: read
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the release tag
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0 # every commit and tag, to work out the version
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -31,7 +33,7 @@ jobs:
 
       - name: Test
         run: |
-          npx ng test --watch=false --browsers=ChromeHeadless --no-progress
+          npx ng test --watch=false --no-progress
           node --test server/yearly-server.test.mjs .github/scripts/next-version.test.mjs
 
       - name: Work out the version
@@ -48,10 +50,12 @@ jobs:
         run: |
           sed -i "s|<span>v0\.0\.0-dev</span>|<span>v$VERSION</span>|" public/privacy-policy.html
           grep -q "<span>v$VERSION</span>" public/privacy-policy.html
+          # The Content-Security-Policy in firebase.json lets the app reach its server, whose address is a secret
+          sed -i "s|YEARLY_SERVER_ORIGIN|$SERVER_URL|" firebase.json
           npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'"
 
       - name: Deploy
-        uses: FirebaseExtended/action-hosting-deploy@v0
+        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YEARLY_2024 }}
@@ -71,13 +75,14 @@ jobs:
   server:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Deploy the server
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
           SERVER_URL: ${{ secrets.SERVER_URL }}
           LETSENCRYPT_EMAIL: ${{ secrets.LETSENCRYPT_EMAIL }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -94,9 +99,15 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/vps
           chmod 600 ~/.ssh/vps
-          # shortcut: trusts the VPS's host key as first seen on each run, so a hijacked connection could read the email and the
-          # Google client secret (useless without a user's sign-in code); pin the key in a secret if that's not acceptable
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2> /dev/null
+          # The VPS's own key (VPS_HOST_KEY: the output of ssh-keyscan <host>, run once from a trusted machine), so a hijacked
+          # connection can't pose as it and read the Google client secret
+          if [ -n "$VPS_HOST_KEY" ]; then
+            printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
+          else
+            # shortcut: without the secret, trusts whatever key answers on this run; add VPS_HOST_KEY to close that
+            echo "::warning::No VPS_HOST_KEY secret: the VPS's key is trusted as first seen"
+            ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2> /dev/null
+          fi
 
           ssh -i ~/.ssh/vps "$TARGET" 'mkdir -p yearly-server'
           scp -i ~/.ssh/vps server/yearly-server.mjs server/install.sh "$TARGET:yearly-server/"

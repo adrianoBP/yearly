@@ -15,6 +15,31 @@
       ],
       "headers": [
         {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' YEARLY_SERVER_ORIGIN https://www.googleapis.com https://tasks.googleapis.com https://api.open-meteo.com https://photon.komoot.io https://nominatim.openstreetmap.org https://date.nager.at https://routing.openstreetmap.de https://api.transitous.org https://tiles.openfreemap.org https://server.arcgisonline.com https://s3.amazonaws.com https://api.tomtom.com https://app.ticketmaster.com https://api.aviationstack.com; worker-src 'self' blob:; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+            },
+            {
+              "key": "Cross-Origin-Opener-Policy",
+              "value": "same-origin"
+            }
+          ]
+        },
+        {
           "source": "/@(index.html|ngsw-worker.js|ngsw.json)",
           "headers": [
             {

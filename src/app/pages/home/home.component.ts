@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, HostListener, NgZone, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, NgZone, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import moment from 'moment';
 import * as lucide from 'lucide';
@@ -44,6 +44,7 @@ function savedYear(): number | null {
   selector: 'app-home',
   imports: [IconComponent, SwipeDirective, RouterLink, MonthComponent, WindowContainerComponent, DatePickerComponent, SearchComponent],
   templateUrl: './home.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './home.component.css',
 })
 export class HomeComponent {
@@ -248,7 +249,7 @@ export class HomeComponent {
   }
 
   @HostListener('document:keydown.escape', ['$event'])
-  onEscape(event: KeyboardEvent) {
+  onEscape(event: globalThis.Event) {
     // Escape in a dropdown, date picker or search only closes that
     if ((event.target as Element)?.closest?.('select, [popover], dialog')) return;
     // TODO: settings #6
