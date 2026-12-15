@@ -11,7 +11,7 @@ server on your own VPS keeps you signed in, and adds notifications and a few API
 
 Yearly is free and open source. If it's useful to you, you can support it on
 [GitHub Sponsors](https://github.com/sponsors/adrianoBP) or [Ko-fi](https://ko-fi.com/adrianobp) (also in the app's
-**More** menu).
+**More** menu and Settings; **Settings → Preferences → Show sponsor links** hides them).
 
 - [Features](#features)
 - [Settings and API keys](#settings-and-api-keys)

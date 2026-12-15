@@ -115,6 +115,14 @@
                [checked]="settings.closeAllWindows"
                (change)="settings.closeAllWindows = !settings.closeAllWindows; settingsService.setSettings(settings)">
       </li>
+      <li>
+        <label for="show-sponsors">Show sponsor links</label>
+        <input id="show-sponsors"
+               type="checkbox"
+               class="switch"
+               [checked]="!settings.hideSponsors"
+               (change)="settings.hideSponsors = !settings.hideSponsors; settingsService.setSettings(settings)">
+      </li>
     </ul>
   </section>
 
@@ -289,7 +297,13 @@
   </section>
 
   <footer class="muted version">
-    <a href="/privacy-policy">Privacy policy</a>
+    <span>
+      <a href="/privacy-policy">Privacy policy</a>
+      @if (!settings.hideSponsors) {
+        · <a href="https://github.com/sponsors/adrianoBP" target="_blank" rel="noopener">Sponsor on GitHub</a>
+        · <a href="https://ko-fi.com/adrianobp" target="_blank" rel="noopener">Tip on Ko-fi</a>
+      }
+    </span>
     <span>v{{ utilService.version }}</span>
   </footer>
   <!-- Required credits, moved here from the event panel: Open-Meteo data is CC BY 4.0, place search uses OpenStreetMap (ODbL) -->

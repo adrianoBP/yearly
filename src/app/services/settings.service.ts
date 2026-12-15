@@ -14,6 +14,8 @@ export interface Settings {
   showDisabledCalendars?: boolean;
   closeAllWindows?: boolean;
   darkMode?: boolean;
+  /** Hides the sponsor links in the More menu and Settings; missing means shown */
+  hideSponsors?: boolean;
   /** Feature id → switched on; a missing entry means on */
   features?: Record<string, boolean>;
   /** Leave planner: ISO country code (e.g. GB) and optional region (e.g. GB-SCT); also "home" for trip prep */
