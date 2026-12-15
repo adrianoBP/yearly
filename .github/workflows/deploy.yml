@@ -23,6 +23,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # every commit and tag, to work out the version
+          # The write token stays out of .git/config, so the packages npm ci installs can't push with it;
+          # only the tag step below gets it
+          persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -67,9 +70,11 @@ jobs:
         if: steps.version.outputs.new == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           git tag "$VERSION"
-          git push origin "$VERSION"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "$VERSION"
 
   # Installs or updates the Yearly server on the VPS over SSH (server/install.sh); skipped without VPS_HOST
   server:

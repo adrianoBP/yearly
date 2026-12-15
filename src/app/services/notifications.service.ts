@@ -8,6 +8,7 @@ import { bufferVerdict, neighbours } from '../features/travel';
 import { weatherWarnings } from '../features/weather';
 import { Event } from '../interfaces/event.interface';
 import { FeaturesService } from './features.service';
+import { GoogleAuthService } from './google/auth.service';
 import { LiveService } from './live.service';
 import { SettingsService } from './settings.service';
 import { UtilService } from './util.service';
@@ -181,14 +182,17 @@ export class NotificationsService {
   }
 
   private async put(device: Device, subscription: PushSubscription, alerts: unknown[]) {
-    const response = await this.call(device, 'PUT', '', { subscription: subscription.toJSON(), alerts });
+    // A device new to the server needs this device's sign-in there, so nobody can fill its table with fake devices
+    const session = localStorage.getItem(GoogleAuthService.SESSION_KEY);
+    const response = await this.call(device, 'PUT', '', { subscription: subscription.toJSON(), alerts }, session ? { 'X-Yearly-Session': session } : {});
+    if (response.status === 401) throw 'Sign out and in again to turn notifications on.';
     if (!response.ok) throw `The Yearly server refused this device (${response.status}).`;
   }
 
-  private call(device: Device, method: string, suffix = '', body?: unknown) {
+  private call(device: Device, method: string, suffix = '', body?: unknown, headers: Record<string, string> = {}) {
     return fetch(`${this.util.serverUrl}/push/devices/${device.id}${suffix}`, {
       method,
-      headers: { Authorization: `Bearer ${device.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: `Bearer ${device.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(10_000),
     });

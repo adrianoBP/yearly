@@ -74,8 +74,10 @@ Apache site and certificate alone and update the server and its allowed addresse
 `/var/lib/yearly` holds:
 
 - `vapid.json`: the server's notification keys. Deleting it stops notifications on every device until each opens Yearly again.
-- `devices.json`: each device's push address, a hash of its secret, and its upcoming alerts (title, time, short text).
-  Alerts are deleted once sent, and a device that hasn't opened Yearly for 60 days is forgotten.
+- `devices.json`: each device's push address, a hash of its secret, a hash of the sign-in that turned notifications on
+  (a sign-in keeps one device, so nobody can fill the list without as many Google sign-ins), and its upcoming alerts
+  (title, time, short text). Alerts are deleted once sent, and a device that hasn't opened Yearly for 60 days is forgotten.
+  Changes to existing devices and sessions are written every 30 seconds and when the service stops; new ones at once.
 - `sessions.json`: for each signed-in device, a hash of its session secret and Google's refresh token, encrypted with
   a key made from that secret. The server never stores the secret, so this file alone can't reach anyone's calendar.
   Logging out revokes the token at Google and deletes it; a session unused for 180 days is forgotten.

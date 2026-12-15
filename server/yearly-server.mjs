@@ -11,6 +11,8 @@
 //      POST   /push/devices/<id>/test   sends a test notification now
 //      DELETE /push/devices/<id>        forgets the device
 //    A device's first PUT sets its secret (Authorization: Bearer <token>); later calls must send the same one.
+//    The first PUT also needs the device's sign-in (X-Yearly-Session: <session>, see 3) when sign-ins are set up:
+//    one device per sign-in, so nobody can fill the table without as many Google sign-ins.
 //
 // 3. Staying signed in: Google's browser sign-in lasts an hour, and renewing it needs the app's client secret,
 //    which can't live in a browser. The server swaps a sign-in code for Google's long-lived refresh token and gives
@@ -37,19 +39,22 @@ const UPSTREAMS = ['api.football-data.org', 'app.ticketmaster.com'];
 const FORWARDED_HEADERS = ['x-auth-token'];
 /** Per-IP requests per minute; the APIs themselves allow fewer, this only stops abuse of the server */
 const RATE_LIMIT = 60;
+/** A whole IPv6 /48 (65,536 /64s, free from tunnel brokers) gets this many times more, as many people may share one */
+const WIDE_RATE_LIMIT = 10 * RATE_LIMIT;
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const MAX_DEVICES = 1000;
+const MAX_DEVICES = 5000;
 const MAX_ALERTS = 50;
 /** Alerts further ahead are ignored; the app sends a fresh list each time it opens */
 const MAX_AHEAD = 8 * DAY;
 /** A device that hasn't sent its alerts for this long is forgotten */
 const DEVICE_EXPIRY = 60 * DAY;
 const MAX_BODY = 64 * 1024;
-const MAX_SESSIONS = 1000;
-/** New devices and sessions one network may add a day, so nobody can fill the tables alone */
+/** About 250 bytes each */
+const MAX_SESSIONS = 50_000;
+/** New sessions (and devices, when sign-ins aren't set up) one network may add a day, so nobody can fill the tables alone */
 const MAX_NEW_PER_DAY = 20;
 /** A session unused this long is forgotten; Google drops refresh tokens unused for six months anyway */
 const SESSION_EXPIRY = 180 * DAY;
@@ -63,14 +68,14 @@ const b64url = (data) => Buffer.from(data).toString('base64url');
 const unb64url = (text) => Buffer.from(text, 'base64url');
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest();
 
-/** What one visitor controls: an IPv4 address, or a whole IPv6 /64 (every home and server gets one) */
-export function network(ip) {
+/** What one visitor controls: an IPv4 address, or a whole IPv6 /64 (every home and server gets one); prefix 48 for a /48 */
+export function network(ip, prefix = 64) {
   if (!ip.includes(':') || ip.includes('.')) return ip; // IPv4, or IPv4 written as IPv6
   const [head, tail] = ip.split('::');
   const left = head ? head.split(':') : [];
   const right = tail ? tail.split(':') : [];
   const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
-  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':')}::/64`;
+  return `${groups.slice(0, prefix / 16).map((group) => parseInt(group, 16).toString(16)).join(':')}::/${prefix}`;
 }
 
 /** Makes room in a full table by dropping the entry least recently used */
@@ -190,6 +195,9 @@ export function validSubscription(subscription) {
     return (
       url.protocol === 'https:' &&
       PUSH_HOSTS.some((host) => host.test(url.hostname)) &&
+      url.port === '' &&
+      url.username === '' &&
+      url.password === '' &&
       unb64url(subscription.keys.p256dh).length === 65 &&
       unb64url(subscription.keys.auth).length === 16
     );
@@ -291,11 +299,31 @@ export function createServer({
   };
   const devicesFile = path.join(dataDir, 'devices.json');
   const devices = readJson(devicesFile);
-  const save = () => writeJson(devicesFile, devices);
   /** sha256(session secret) → { sealed refresh token, usedAt } */
   const sessionsFile = path.join(dataDir, 'sessions.json');
   const sessions = readJson(sessionsFile);
-  const saveSessions = () => writeJson(sessionsFile, sessions);
+  // A new device or sign-in is written at once, so a crash never loses it; other changes wait for the next tick
+  // (flush), so a busy server doesn't rewrite every file on every request
+  const unsaved = { devices: false, sessions: false };
+  const save = () => {
+    unsaved.devices = false;
+    writeJson(devicesFile, devices);
+  };
+  const saveSessions = () => {
+    unsaved.sessions = false;
+    writeJson(sessionsFile, sessions);
+  };
+  const flush = () => {
+    if (unsaved.devices) save();
+    if (unsaved.sessions) saveSessions();
+  };
+  const keepsSignIns = !!(google.clientId && google.clientSecret);
+  /** The sha256 key of the signed-in session the request names in X-Yearly-Session, or null */
+  const signedIn = (req) => {
+    const session = req.headers['x-yearly-session'] ?? '';
+    const key = /^[A-Za-z0-9_-]{43}$/.test(session) && sha256(session).toString('hex');
+    return key && Object.hasOwn(sessions, key) ? key : null;
+  };
 
   const hits = new Map();
   setInterval(() => hits.clear(), MINUTE).unref();
@@ -345,10 +373,11 @@ export function createServer({
           if (!devices[id]) break;
         }
       }
-      if (changed) save();
+      if (changed) unsaved.devices = true;
       const stale = Object.keys(sessions).filter((key) => time - sessions[key].usedAt > SESSION_EXPIRY);
       for (const key of stale) delete sessions[key];
-      if (stale.length) saveSessions();
+      if (stale.length) unsaved.sessions = true;
+      flush();
     } finally {
       ticking = false;
     }
@@ -367,7 +396,8 @@ export function createServer({
     const [, id, test] = match;
     const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) return end(res, 401);
-    const device = devices[id];
+    // Own entries only: an id like "__defineGetter__" would otherwise find Object.prototype's
+    const device = Object.hasOwn(devices, id) ? devices[id] : undefined;
     if (device && !crypto.timingSafeEqual(Buffer.from(device.tokenHash, 'hex'), sha256(token))) return end(res, 403);
 
     if (req.method === 'PUT' && !test) {
@@ -379,17 +409,27 @@ export function createServer({
       }
       const alerts = cleanAlerts(body?.alerts, now());
       if (!validSubscription(body?.subscription) || alerts == null) return end(res, 400);
-      if (!device && !mayAdd(net)) return end(res, 429);
-      // The dropped device comes back by itself: the app sends its alerts again each time it opens
-      if (!device && Object.keys(devices).length >= MAX_DEVICES) dropOldest(devices, 'updatedAt');
+      let owner = device?.owner;
+      if (!device) {
+        // Each new device costs a Google sign-in, and a sign-in keeps one device; without sign-ins set up, each
+        // network may add a few a day
+        owner = signedIn(req);
+        if (keepsSignIns && !owner) return end(res, 401);
+        if (!keepsSignIns && !mayAdd(net)) return end(res, 429);
+        for (const other of Object.keys(devices)) if (owner && devices[other].owner === owner) delete devices[other];
+        // The dropped device comes back by itself: the app sends its alerts again each time it opens
+        if (Object.keys(devices).length >= MAX_DEVICES) dropOldest(devices, 'updatedAt');
+      }
       const { endpoint, keys } = body.subscription;
       devices[id] = {
         tokenHash: device?.tokenHash ?? sha256(token).toString('hex'),
+        owner,
         subscription: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
         alerts,
         updatedAt: now(),
       };
-      save();
+      if (device) unsaved.devices = true;
+      else save();
       return end(res, 204);
     }
 
@@ -402,13 +442,13 @@ export function createServer({
         body: 'Yearly will warn you here when an event needs you to leave early or the weather turns.',
         url: '/settings',
       });
-      if (!devices[id]) save();
+      if (!devices[id]) unsaved.devices = true;
       return end(res, status >= 200 && status < 300 ? 204 : 502, status >= 200 && status < 300 ? undefined : { status });
     }
 
     if (req.method === 'DELETE' && !test) {
       delete devices[id];
-      save();
+      unsaved.devices = true;
       return end(res, 204);
     }
 
@@ -471,12 +511,12 @@ export function createServer({
       // Revoked at Google or expired: the device has to sign in again
       if (answer.body.error === 'invalid_grant') {
         delete sessions[key];
-        saveSessions();
+        unsaved.sessions = true;
         return end(res, 401);
       }
       if (answer.status !== 200) return end(res, 502);
       sessions[key].usedAt = now();
-      saveSessions();
+      unsaved.sessions = true;
       return end(res, 200, { accessToken: answer.body.access_token, expiresIn: answer.body.expires_in });
     }
 
@@ -484,7 +524,7 @@ export function createServer({
       if (refreshToken) {
         await googleRequest(GOOGLE_REVOKE_URL, { token: refreshToken }).catch(() => {});
         delete sessions[key];
-        saveSessions();
+        unsaved.sessions = true;
       }
       return end(res, 204);
     }
@@ -500,7 +540,7 @@ export function createServer({
     }
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE');
-      res.setHeader('Access-Control-Allow-Headers', [...FORWARDED_HEADERS, 'authorization', 'content-type'].join(', '));
+      res.setHeader('Access-Control-Allow-Headers', [...FORWARDED_HEADERS, 'authorization', 'content-type', 'x-yearly-session'].join(', '));
       res.setHeader('Access-Control-Max-Age', '86400');
       return end(res, 204);
     }
@@ -514,8 +554,9 @@ export function createServer({
     const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
     const ip = (local && req.headers['x-forwarded-for']?.split(',').pop()?.trim()) || req.socket.remoteAddress || '';
     const net = network(ip);
-    hits.set(net, (hits.get(net) ?? 0) + 1);
-    if (hits.get(net) > RATE_LIMIT) return end(res, 429);
+    const wide = network(ip, 48);
+    const count = (key) => hits.set(key, (hits.get(key) ?? 0) + 1).get(key);
+    if (count(net) > RATE_LIMIT || (wide !== net && count(wide) > WIDE_RATE_LIMIT)) return end(res, 429);
 
     if (isAuth) return auth(req, res, pathname, origin, net);
     return isPush ? push(req, res, pathname, net) : passThrough(req, res);
@@ -530,12 +571,18 @@ export function createServer({
     })
   );
 
-  return { server, tick, vapid, devices: () => devices, sessions: () => sessions };
+  return { server, tick, flush, vapid, devices: () => devices, sessions: () => sessions };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
-  const { server, tick } = createServer();
+  const { server, tick, flush } = createServer();
   setInterval(tick, 30_000);
+  // systemd stops the service with SIGTERM (each deploy restarts it); Ctrl+C locally. Changes since the last tick are kept
+  for (const signal of ['SIGTERM', 'SIGINT'])
+    process.on(signal, () => {
+      flush();
+      process.exit(0);
+    });
   // Local only: visitors come through Apache, with HTTPS
   server.listen(PORT, '127.0.0.1', () => console.log(`Yearly server on :${PORT} for ${ALLOWED_ORIGINS.join(', ')}, data in ${path.resolve(DATA_DIR)}`));
 }

@@ -31,15 +31,15 @@ export class GoogleAuthService {
   signInError = '';
 
   private ACCESS_TOKEN_KEY = 'googleAccessToken';
-  /** The Yearly server session's secret, which keeps this device signed in */
-  private SESSION_KEY = 'googleSession';
+  /** The Yearly server session's secret, which keeps this device signed in (and lets it turn notifications on) */
+  static readonly SESSION_KEY = 'googleSession';
   private PENDING_KEY = 'googleSignIn';
   /** Set for this tab when the server can't keep sign-ins, so the next one asks Google for an hour-long one */
   private NO_SERVER_KEY = 'googleSignInWithoutServer';
   /** Email of the signed-in account (saved by GoogleUserService), so signing in again skips the account picker */
   static readonly LOGIN_HINT_KEY = 'googleLoginHint';
   private tokenDetails: TokenDetails | null = null;
-  private session: string | null = localStorage.getItem(this.SESSION_KEY);
+  private session: string | null = localStorage.getItem(GoogleAuthService.SESSION_KEY);
   /** Shared by concurrent callers (e.g. several 401s at once) so the token is renewed once */
   private pendingToken: Promise<void> | null = null;
 
@@ -172,8 +172,8 @@ export class GoogleAuthService {
 
   private saveSession(session: string | null) {
     this.session = session;
-    if (session == null) localStorage.removeItem(this.SESSION_KEY);
-    else localStorage.setItem(this.SESSION_KEY, session);
+    if (session == null) localStorage.removeItem(GoogleAuthService.SESSION_KEY);
+    else localStorage.setItem(GoogleAuthService.SESSION_KEY, session);
   }
 
   logOut(): void {

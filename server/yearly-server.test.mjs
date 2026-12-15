@@ -15,8 +15,9 @@ async function start({ google = { clientId: 'id', clientSecret: 'secret' } } = {
   const sent = [];
   const googleCalls = [];
   const clock = { now: Date.UTC(2026, 10, 25, 9) };
+  const dataDir = tempDir();
   const app = createServer({
-    dataDir: tempDir(),
+    dataDir,
     origins: [ORIGIN],
     now: () => clock.now,
     send: async (subscription, payload) => {
@@ -45,8 +46,15 @@ async function start({ google = { clientId: 'id', clientSecret: 'secret' } } = {
       headers: { Origin: origin, ...headers, ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }) },
       body: body && JSON.stringify(body),
     });
-  return { app, sent, googleCalls, clock, call, close: () => app.server.close() };
+  /** Signs in like the app does; the header a new device needs */
+  const signIn = async () => {
+    const response = await call('POST', '/auth/token', { body: { code: 'good', redirectUri: `${ORIGIN}/`, codeVerifier: VERIFIER } });
+    return { 'X-Yearly-Session': (await response.json()).session };
+  };
+  return { app, dataDir, sent, googleCalls, clock, call, signIn, close: () => app.server.close() };
 }
+
+const VERIFIER = 'v'.repeat(43);
 
 const subscription = (endpoint = 'https://fcm.googleapis.com/fcm/send/abc') => ({
   endpoint,
@@ -105,6 +113,8 @@ test('accepts only real push services and sane alerts', () => {
   assert.ok(validSubscription(subscription('https://web.push.apple.com/abc')));
   assert.ok(!validSubscription(subscription('https://evil.example/fcm')));
   assert.ok(!validSubscription(subscription('http://fcm.googleapis.com/x')));
+  assert.ok(!validSubscription(subscription('https://fcm.googleapis.com:8443/x')));
+  assert.ok(!validSubscription(subscription('https://evil.example@fcm.googleapis.com/x')));
   assert.ok(!validSubscription({ ...subscription(), keys: { p256dh: 'short', auth: 'x' } }));
 
   const now = Date.UTC(2026, 10, 25, 9);
@@ -124,14 +134,14 @@ test('accepts only real push services and sane alerts', () => {
 });
 
 test('stores a device, sends its alerts when due, and guards it with its token', async () => {
-  const { app, sent, clock, call, close } = await start();
+  const { app, sent, clock, call, signIn, close } = await start();
   const id = 'device-1234567890ab';
   const token = 'secret-token-1234567890';
   try {
     assert.equal((await call('GET', '/push/key')).status, 200);
     const at = clock.now + 30 * 60_000;
     const body = { subscription: subscription(), alerts: [{ id: 'leave:1', at, title: 'Leave by 18:10', body: 'Theatre', url: '/home' }] };
-    assert.equal((await call('PUT', `/push/devices/${id}`, { token, body })).status, 204);
+    assert.equal((await call('PUT', `/push/devices/${id}`, { token, body, headers: await signIn() })).status, 204);
     assert.equal((await call('PUT', `/push/devices/${id}`, { token: 'another-token-1234567890', body })).status, 403);
     assert.equal((await call('PUT', `/push/devices/${id}`, { body })).status, 401);
 
@@ -153,11 +163,11 @@ test('stores a device, sends its alerts when due, and guards it with its token',
 });
 
 test('forgets a device its push service no longer knows', async () => {
-  const { app, clock, call, close } = await start();
+  const { app, clock, call, signIn, close } = await start();
   const id = 'device-gone-12345678';
   try {
     const body = { subscription: subscription('https://fcm.googleapis.com/fcm/send/gone'), alerts: [{ id: 'x', at: clock.now + 60_000, title: 't', body: 'b' }] };
-    await call('PUT', `/push/devices/${id}`, { token: 'secret-token-1234567890', body });
+    await call('PUT', `/push/devices/${id}`, { token: 'secret-token-1234567890', body, headers: await signIn() });
     clock.now += 60_000;
     await app.tick();
     assert.equal(app.devices()[id], undefined);
@@ -173,12 +183,14 @@ test('behind Apache, each visitor gets their own rate limit', async () => {
     for (let i = 0; i < 60; i++) await key('203.0.113.1');
     assert.equal((await key('203.0.113.1')).status, 429);
     assert.equal((await key('203.0.113.2')).status, 200);
+    // A whole /48 shares ten times one visitor's limit, however many /64s it spreads over
+    for (let i = 0; i < 600; i++) await key(`2001:db8:1:${i % 20}::1`);
+    assert.equal((await key('2001:db8:1:ffff::1')).status, 429);
+    assert.equal((await key('2001:db8:2::1')).status, 200);
   } finally {
     close();
   }
 });
-
-const VERIFIER = 'v'.repeat(43);
 
 test('refresh tokens are sealed with the session secret', () => {
   const session = crypto.randomBytes(32).toString('base64url');
@@ -277,18 +289,38 @@ test('a client hanging up mid-request does not stop the server', async () => {
   }
 });
 
-test('IPv6 visitors count per /64', () => {
+test('IPv6 visitors count per /64, or per /48 for the wider limit', () => {
   assert.equal(network('203.0.113.7'), '203.0.113.7');
   assert.equal(network('::ffff:203.0.113.7'), '::ffff:203.0.113.7');
   assert.equal(network('2001:db8:0:1::5'), '2001:db8:0:1::/64');
   assert.equal(network('2001:db8:0:1:ffff:1:2:3'), '2001:db8:0:1::/64');
   assert.equal(network('::1'), '0:0:0:0::/64');
+  assert.equal(network('2001:db8:0:1::5', 48), '2001:db8:0::/48');
+  assert.equal(network('203.0.113.7', 48), '203.0.113.7');
 });
 
-test('one network cannot fill the tables, and a full table makes room', async () => {
-  const { app, call, close } = await start();
-  const body = { subscription: subscription(), alerts: [] };
-  const add = (i, visitor) => call('PUT', `/push/devices/device-${String(i).padStart(12, '0')}`, { token: 'secret-token-1234567890', body, headers: { 'X-Forwarded-For': visitor } });
+const device = (i) => `/push/devices/device-${String(i).padStart(12, '0')}`;
+const PUT = { token: 'secret-token-1234567890', body: { subscription: subscription(), alerts: [] } };
+
+test('a new device needs a sign-in, and a sign-in keeps one device', async () => {
+  const { app, call, signIn, close } = await start();
+  try {
+    assert.equal((await call('PUT', device(1), PUT)).status, 401);
+    assert.equal((await call('PUT', device(1), { ...PUT, headers: { 'X-Yearly-Session': 'x'.repeat(43) } })).status, 401);
+    const session = await signIn();
+    assert.equal((await call('PUT', device(1), { ...PUT, headers: session })).status, 204);
+    // Known now: later updates need only the device's own token
+    assert.equal((await call('PUT', device(1), PUT)).status, 204);
+    assert.equal((await call('PUT', device(2), { ...PUT, headers: session })).status, 204);
+    assert.deepEqual(Object.keys(app.devices()), ['device-000000000002']);
+  } finally {
+    close();
+  }
+});
+
+test('without sign-ins set up, one network cannot fill the device table, and a full table makes room', async () => {
+  const { app, call, close } = await start({ google: {} });
+  const add = (i, visitor) => call('PUT', device(i), { ...PUT, headers: { 'X-Forwarded-For': visitor } });
   try {
     for (let i = 0; i < 20; i++) assert.equal((await add(i, '203.0.113.1')).status, 204);
     assert.equal((await add(20, '203.0.113.1')).status, 429);
@@ -296,16 +328,59 @@ test('one network cannot fill the tables, and a full table makes room', async ()
     for (let i = 0; i < 20; i++) await add(100 + i, `2001:db8::${i}`);
     assert.equal((await add(200, '2001:db8::ffff')).status, 429);
 
-    for (let i = 1000; Object.keys(app.devices()).length < 1000; i++) app.devices()[`filler-${i}`] = { updatedAt: Date.now() + i, alerts: [] };
+    for (let i = 1000; Object.keys(app.devices()).length < 5000; i++) app.devices()[`filler-${i}`] = { updatedAt: Date.now() + i, alerts: [] };
     assert.equal((await add(300, '203.0.113.2')).status, 204);
-    assert.equal(Object.keys(app.devices()).length, 1000);
+    assert.equal(Object.keys(app.devices()).length, 5000);
     assert.equal(app.devices()['device-000000000000'], undefined);
+  } finally {
+    close();
+  }
+});
 
-    for (let i = 0; i < 1000; i++) app.sessions()[`s${i}`] = { sealed: '', usedAt: Date.now() + i };
-    const signIn = await call('POST', '/auth/token', { body: { code: 'good', redirectUri: `${ORIGIN}/`, codeVerifier: VERIFIER }, headers: { 'X-Forwarded-For': '203.0.113.3' } });
-    assert.equal(signIn.status, 200);
-    assert.equal(Object.keys(app.sessions()).length, 1000);
+test('a full sessions table makes room', async () => {
+  const { app, signIn, close } = await start();
+  try {
+    for (let i = 0; i < 50_000; i++) app.sessions()[`s${i}`] = { sealed: '', usedAt: Date.now() + i };
+    await signIn();
+    assert.equal(Object.keys(app.sessions()).length, 50_000);
     assert.equal(app.sessions().s0, undefined);
+  } finally {
+    close();
+  }
+});
+
+test('new devices and sign-ins are saved at once, other changes on the tick', async () => {
+  const { app, dataDir, clock, call, signIn, close } = await start();
+  const saved = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, file), 'utf8'));
+  try {
+    const session = await signIn();
+    assert.equal(Object.keys(saved('sessions.json')).length, 1);
+    assert.equal((await call('PUT', device(1), { ...PUT, headers: session })).status, 204);
+    assert.deepEqual(saved('devices.json')['device-000000000001'].alerts, []);
+
+    const alerts = [{ id: 'a', at: clock.now + 3600_000, title: 't', body: 'b' }];
+    assert.equal((await call('PUT', device(1), { ...PUT, body: { ...PUT.body, alerts } })).status, 204);
+    assert.deepEqual(saved('devices.json')['device-000000000001'].alerts, []);
+    await app.tick();
+    assert.equal(saved('devices.json')['device-000000000001'].alerts.length, 1);
+
+    assert.equal((await call('DELETE', device(1), { token: PUT.token })).status, 204);
+    app.flush();
+    assert.deepEqual(saved('devices.json'), {});
+  } finally {
+    close();
+  }
+});
+
+test("ids named like Object.prototype's members are ordinary ids", async () => {
+  const { app, call, signIn, close } = await start();
+  try {
+    for (const id of ['__defineGetter__', 'propertyIsEnumerable']) {
+      assert.equal((await call('PUT', `/push/devices/${id}`, PUT)).status, 401);
+      assert.equal((await call('PUT', `/push/devices/${id}`, { ...PUT, headers: await signIn() })).status, 204);
+      assert.equal((await call('DELETE', `/push/devices/${id}`, { token: PUT.token })).status, 204);
+    }
+    assert.deepEqual(Object.keys(app.devices()), []);
   } finally {
     close();
   }

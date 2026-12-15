@@ -12,7 +12,10 @@ export function descriptionHtml(text: string | null | undefined): string {
   const isHtml = HTML_TAG.test(text);
   // In HTML, newlines count too (Yearly's textarea adds them), except "<br>\n" (one break) and source formatting after block tags
   const lines = isHtml
-    ? text.split(/<br\s*\/?>(?:\r?\n)?|(?<!<\/?(?:ul|ol|li|p|div|h[1-6]|table|thead|tbody|tr|td|th|blockquote|hr)\b[^>]*>)\r?\n/i)
+    ? text
+        // Angular's sanitizer keeps class, which would let an invite borrow the app's own button styles
+        .replace(/(?<=[\s"'/])class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '')
+        .split(/<br\s*\/?>(?:\r?\n)?|(?<!<\/?(?:ul|ol|li|p|div|h[1-6]|table|thead|tbody|tr|td|th|blockquote|hr)\b[^>]*>)\r?\n/i)
     : text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').split(/\r?\n/);
 
   let html = '';

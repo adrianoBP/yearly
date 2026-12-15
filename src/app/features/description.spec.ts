@@ -9,6 +9,11 @@ describe('descriptionHtml', () => {
     expect(descriptionHtml(html)).toBe(html);
   });
 
+  it("drops class attributes, so an invite can't look like the app's own buttons", () => {
+    expect(descriptionHtml('<a class="btn btn-primary" href="https://x.com">Sign in</a>')).toBe('<a  href="https://x.com">Sign in</a>');
+    expect(descriptionHtml(`<a href="https://x.com"class='btn'>y</a><i CLASS=btn>z</i>`)).toBe('<a href="https://x.com">y</a><i >z</i>');
+  });
+
   it('keeps plain-text line breaks and escapes stray brackets', () => {
     expect(descriptionHtml('line one\nline 2 < 3 & more')).toBe('line one<br>line 2 &lt; 3 &amp; more');
   });
