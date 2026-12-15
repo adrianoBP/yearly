@@ -16,6 +16,7 @@ import { DatePickerComponent } from '../../shared/date-picker/date-picker.compon
 import { TimePickerComponent } from '../../shared/time-picker/time-picker.component';
 import { EventExtrasComponent } from './event-extras/event-extras.component';
 import { FeaturesService } from '../../services/features.service';
+import { CountdownsService } from '../../services/countdowns.service';
 import { parseEventText } from '../../features/text-event';
 import { descriptionHtml } from '../../features/description';
 
@@ -30,6 +31,8 @@ export interface EditEventParameters extends WindowParameters {
   focusQuickAdd?: boolean;
   /** The other events of that day, for travel times between them */
   neighbours?: Event[];
+  /** Deletes the event once the editor has closed; without it there's no Delete button */
+  onDelete?: () => void;
 }
 
 @Component({
@@ -52,6 +55,8 @@ export class EventEditComponent {
   mapIcon = lucide.MapPinned;
   descriptionIcon = lucide.TextAlignStart;
   externalIcon = lucide.ExternalLink;
+  pinIcon = lucide.Pin;
+  trashIcon = lucide.Trash2;
 
   parameters: EditEventParameters;
 
@@ -75,7 +80,8 @@ export class EventEditComponent {
     public windowsService: WindowsService,
     private settingsService: SettingsService,
     private userService: UserService,
-    public features: FeaturesService
+    public features: FeaturesService,
+    public countdowns: CountdownsService
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as EditEventParameters;
     // Make a copy of the event to allow for cancelling changes
@@ -104,6 +110,17 @@ export class EventEditComponent {
 
     // A new event starts with typing its title; an existing one is mostly read, so no field (and no phone keyboard) jumps up
     if (this.parameters.isNewEvent) document.getElementById(this.parameters.focusQuickAdd ? 'quick-add' : 'event-title')?.focus();
+  }
+
+  /** Countdowns are for what's still to come */
+  canPin(): boolean {
+    return !this.parameters.isNewEvent && this.features.isOn('countdowns') && this.originalEvent.endMoment.isAfter();
+  }
+
+  /** Unsaved changes are dropped (back), then the opener deletes it, with its own undo */
+  delete() {
+    this.windowsService.back();
+    this.parameters.onDelete!();
   }
 
   async getCalendars(): Promise<GoogleCalendar[]> {

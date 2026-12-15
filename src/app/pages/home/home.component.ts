@@ -674,7 +674,14 @@ export class HomeComponent {
     const neighbours = loaded.filter((e) => e.id !== event.id && e.startMoment.isSame(date, 'day'));
     this.windowsService.openWindow(
       'edit-event',
-      { date: date.toDate(), event: details, isNewEvent: false, neighbours } as EditEventParameters,
+      {
+        date: date.toDate(),
+        event: details,
+        isNewEvent: false,
+        neighbours,
+        // No day panel behind it to offer Undo, so it asks first
+        onDelete: () => confirm(`Delete "${details.title || 'this event'}"?`) && this.deletePinnedEvent(details),
+      } as EditEventParameters,
       'right',
       (updated?: EventDisplayDetails) => {
         if (!updated) return;
@@ -683,6 +690,18 @@ export class HomeComponent {
         this.setEvents([...this.events.filter((e) => e.id !== updated.id), updated]);
       }
     );
+  }
+
+  private async deletePinnedEvent(event: EventDisplayDetails) {
+    this.removeEventsFromCalendar([event.id]);
+    try {
+      await this.calendarService.deleteEvents([event]);
+      this.countdowns.unpin(event.id);
+    } catch (e) {
+      console.error(e);
+      this.addEventsToCalendar([event]);
+      alert("Couldn't delete it from Google Calendar.");
+    }
   }
 
   // ---- Dragging on the grid (mouse and pen) ----

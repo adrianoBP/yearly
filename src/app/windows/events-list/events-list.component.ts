@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import moment, { Moment } from 'moment';
 import { WindowParameters, WindowsService } from '../windows.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
@@ -116,6 +116,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
   prevIcon = lucide.ChevronLeft;
   nextIcon = lucide.ChevronRight;
   trashIcon = lucide.Trash2;
+  openIcon = lucide.SquarePen;
   checkIcon = lucide.Check;
   undoIcon = lucide.Undo2;
   expandIcon = lucide.ChevronsUpDown;
@@ -172,7 +173,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     public features: FeaturesService,
     private tasksService: GoogleTasksService,
     private host: ElementRef<HTMLElement>,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private cdr: ChangeDetectorRef
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as EventsListParameters;
   }
@@ -218,7 +220,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
         .map((event) => ({ event, start: this.minutes(event.startMoment), end: this.minutes(event.endMoment), lane: 0, lanes: 1 })),
       ...drafts,
     ];
-    // The new blocks replace the old ones: keep the same event selected, or its toolbar is left on the old place
+    // The new blocks replace the old ones: keep the same event selected
     const selected = this.selected;
     this.selected = selected && (selected.draft ? selected : this.blocks.find((b) => b.event.id === selected.event.id) ?? null);
     this.layout();
@@ -524,7 +526,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   // ---- Selecting and renaming ----
 
-  /** Opens the details; it stays selected behind them, so pin and delete are there on coming back */
+  /** Opens the details, where pin and delete are too */
   blockClick(block: Block) {
     this.openTask = null;
     if (this.dragged) {
@@ -533,7 +535,6 @@ export class EventsListComponent implements OnInit, OnDestroy {
     }
     // A new event is still named in place
     if (block.draft) return this.startEdit(block);
-    this.selected = block;
     this.openDetails(block);
   }
 
@@ -775,6 +776,23 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   // ---- Details, pinning, deleting ----
 
+  @ViewChild('eventMenu') private eventMenu!: ElementRef<HTMLElement>;
+  /** The event the right-click menu is for */
+  menuEvent: EventDisplayDetails | null = null;
+
+  /** Right-click on desktop; touch has no menu (a long press drags), its actions are in the editor */
+  openMenu(e: MouseEvent, event: EventDisplayDetails | null) {
+    e.preventDefault();
+    if (!event || (e as PointerEvent).pointerType === 'touch') return;
+    this.menuEvent = event;
+    this.cdr.detectChanges(); // Its items, so its size is known before placing it
+    const menu = this.eventMenu.nativeElement;
+    menu.showPopover();
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = `${Math.min(e.clientX, innerWidth - width - 8)}px`;
+    menu.style.top = `${Math.min(e.clientY, innerHeight - height - 8)}px`;
+  }
+
   /** Drafts never get here: their toolbar shows once they're saved */
   openDetails(block: Block) {
     this.openEvent(block.event);
@@ -784,7 +802,13 @@ export class EventsListComponent implements OnInit, OnDestroy {
     const originalEvent = { ...event };
     this.windowsService.openWindow(
       'edit-event',
-      { date: this.parameters.date, event, isNewEvent: false, neighbours: this.events } as EditEventParameters,
+      {
+        date: this.parameters.date,
+        event,
+        isNewEvent: false,
+        neighbours: this.events,
+        onDelete: () => this.deleteEvent(event),
+      } as EditEventParameters,
       null,
       (updatedEvent: EventDisplayDetails) => {
         if (!updatedEvent) return;
@@ -801,7 +825,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** A timed event (its toolbar or the Delete key) or an all-day one (its chip) */
+  /** From the editor, the right-click menu, the Delete key or an all-day event's chip */
   deleteEvent(event: EventDisplayDetails) {
     this.selected = null;
     this.forget(event);

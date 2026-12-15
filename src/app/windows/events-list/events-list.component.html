@@ -71,7 +71,8 @@
       <div class="all-day stagger">
         @for (event of allDay; track event.id) {
           <span class="chip-event"
-                [style.--c]="event.colour">
+                [style.--c]="event.colour"
+                (contextmenu)="openMenu($event, event)">
             <button class="chip-open"
                     (click)="openEvent(event)">{{ event.title || '(No title)' }}</button>
             @if (event.canEdit) {
@@ -173,6 +174,7 @@
                [style.--i]="i"
                (pointerdown)="dragStart($event, block, 'move')"
                (click)="blockClick(block)"
+               (contextmenu)="openMenu($event, block.draft || block.saving ? null : block.event)"
                (keydown)="blockKey($event, block)">
             @if (editing === block) {
               <input class="title-input"
@@ -202,34 +204,6 @@
             }
           </div>
         }
-
-        @if (selected && editing !== selected && !dragging && !selected.draft && (canPin(selected.event) || selected.event.canEdit)) {
-          <div class="actions"
-               [style.--s]="selected.start"
-               [style.--lane]="selected.lane"
-               [style.--lanes]="selected.lanes">
-            @if (canPin(selected.event)) {
-              <button class="icon-btn pin"
-                      [class.pinned]="countdowns.isPinned(selected.event.id)"
-                      [attr.aria-pressed]="countdowns.isPinned(selected.event.id)"
-                      aria-label="Pin a countdown"
-                      [title]="countdowns.isPinned(selected.event.id) ? 'Unpin countdown' : 'Pin a countdown'"
-                      (click)="countdowns.toggle(selected.event)">
-                <svg class="i-pin" [appIcon]="pinIcon"
-                     size="0.875em" />
-              </button>
-            }
-            @if (selected.event.canEdit) {
-              <button class="icon-btn danger"
-                      aria-label="Delete event"
-                      title="Delete"
-                      (click)="deleteEvent(selected.event)">
-                <svg class="i-lid" [appIcon]="trashIcon"
-                     size="0.875em" />
-              </button>
-            }
-          </div>
-        }
       </div>
 
       @if (now !== null && now >= shown[0] && now <= shown[1]) {
@@ -245,6 +219,36 @@
             (click)="toggleFullDay()">{{ time(shown[1]) }} – 24:00</button>
   </div>
 }
+
+<!-- Desktop: right-click on an event (a long press on a phone picks it up instead) -->
+<div #eventMenu
+     class="menu"
+     popover
+     role="menu"
+     (toggle)="$any($event).newState === 'closed' && (menuEvent = null)">
+  @if (menuEvent; as event) {
+    <button role="menuitem"
+            (click)="eventMenu.hidePopover(); openEvent(event)">
+      <svg [appIcon]="openIcon" />
+      Open
+    </button>
+    @if (canPin(event)) {
+      <button role="menuitem"
+              (click)="eventMenu.hidePopover(); countdowns.toggle(event)">
+        <svg class="i-pin" [appIcon]="pinIcon" />
+        {{ countdowns.isPinned(event.id) ? 'Unpin countdown' : 'Pin a countdown' }}
+      </button>
+    }
+    @if (event.canEdit) {
+      <button role="menuitem"
+              class="danger"
+              (click)="eventMenu.hidePopover(); deleteEvent(event)">
+        <svg class="i-lid" [appIcon]="trashIcon" />
+        Delete
+      </button>
+    }
+  }
+</div>
 
 <!-- A pill in the bottom corner, over the day so nothing moves: a message for a moment, Undo while there's one -->
 <div class="corner"

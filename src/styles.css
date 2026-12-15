@@ -642,6 +642,27 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
   40% { opacity: 0; }
 }
 
+/* -- PIN AND DELETE BUTTONS -- (a day panel's header, the event editor's) */
+.icon-btn.pin {
+  color: var(--text-faint);
+}
+
+.icon-btn.pin.pinned {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.icon-btn.pin.pinned svg {
+  display: inline-block;
+  transform: rotate(-30deg);
+  transition: transform 0.25s var(--spring);
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
 /* -- MENUS -- popover lists of actions (the header's More menu, a leg's way of travel); each places its own */
 .menu {
   inset: auto;
@@ -693,5 +714,10 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
   background: var(--primary-soft);
   padding-left: 0.85rem;
   outline: none;
+}
+
+.menu .danger:is(:hover, :focus-visible) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 

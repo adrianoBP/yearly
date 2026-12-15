@@ -541,3 +541,8 @@
     animation: none;
   }
 }
+
+/* Pin and Delete sit beside Close */
+.sheet-header h2 {
+  flex: 1;
+}

@@ -1,5 +1,25 @@
 <header class="sheet-header">
   <h2>{{ parameters.isNewEvent ? 'New event' : 'Edit event' }}</h2>
+  @if (canPin()) {
+    <button class="icon-btn pin"
+            [class.pinned]="countdowns.isPinned(originalEvent.id)"
+            [attr.aria-pressed]="countdowns.isPinned(originalEvent.id)"
+            aria-label="Pin a countdown"
+            [title]="countdowns.isPinned(originalEvent.id) ? 'Unpin countdown' : 'Pin a countdown'"
+            (click)="countdowns.toggle(originalEvent)">
+      <svg class="i-pin" [appIcon]="pinIcon"
+           size="0.875em" />
+    </button>
+  }
+  @if (!parameters.isNewEvent && parameters.event.canEdit && parameters.onDelete) {
+    <button class="icon-btn danger"
+            aria-label="Delete event"
+            title="Delete"
+            (click)="delete()">
+      <svg class="i-lid" [appIcon]="trashIcon"
+           size="0.875em" />
+    </button>
+  }
   <button class="icon-btn"
           aria-label="Close"
           (click)="windowsService.back()">
