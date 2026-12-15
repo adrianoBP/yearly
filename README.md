@@ -226,7 +226,7 @@ stay out of the repository and are hidden in the public logs.
 | Secret | Needed for | Value |
 |---|---|---|
 | `FIREBASE_SERVICE_ACCOUNT_YEARLY_2024` | The app | Made for you by `npx firebase-tools init hosting:github` (see below) |
-| `SERVER_URL` | The server's features in the app, and the server | `https://api.` + your app's domain, such as `https://api.yearly.your-domain.com` with your real domain |
+| `SERVER_URL` | The server's features in the app, the server, and the address search engines list (without it, the `web.app` one) | `https://api.` + your app's domain, such as `https://api.yearly.your-domain.com` with your real domain |
 | `VPS_HOST` | The server | The VPS's IP address, such as `203.0.113.10` |
 | `VPS_USER` | The server | The user GitHub logs in as: `root`, or a user allowed to run `sudo` without a password. Defaults to `root` |
 | `VPS_SSH_KEY` | The server | The private SSH key GitHub logs in with (see below) |

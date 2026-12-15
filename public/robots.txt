@@ -1,0 +1,5 @@
+# Every crawler may read the site, AI search ones included. YEARLY_APP_ORIGIN is filled in at deploy.
+User-agent: *
+Disallow:
+
+Sitemap: YEARLY_APP_ORIGIN/sitemap.xml

@@ -55,6 +55,14 @@ jobs:
           grep -q "<span>v$VERSION</span>" public/privacy-policy.html
           # The Content-Security-Policy in firebase.json lets the app reach its server, whose address is a secret
           sed -i "s|YEARLY_SERVER_ORIGIN|$SERVER_URL|" firebase.json
+          # Search engines and shared links get the app's own address: the server's without "api.", or Firebase's when
+          # there's no server
+          case "$SERVER_URL" in
+            https://api.*) APP_ORIGIN="https://${SERVER_URL#https://api.}" ;;
+            *) APP_ORIGIN=https://yearly-adrianobp.web.app ;;
+          esac
+          sed -i "s|YEARLY_APP_ORIGIN|$APP_ORIGIN|g" src/index.html public/robots.txt public/sitemap.xml public/privacy-policy.html
+          if grep -rl YEARLY_APP_ORIGIN src/index.html public; then echo "::error::YEARLY_APP_ORIGIN left in the files above" >&2; exit 1; fi
           npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'"
 
       - name: Deploy

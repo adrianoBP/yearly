@@ -3,7 +3,7 @@
 
 <head>
       <meta charset="utf-8">
-      <title>Yearly</title>
+      <title>Yearly: Google Calendar year view with all your events</title>
       <base href="/">
       <meta name="viewport"
             content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -13,7 +13,43 @@
       <link rel="manifest"
             href="manifest.webmanifest">
       <meta name="description"
-            content="See your whole Google Calendar year at a glance.">
+            content="See your whole Google Calendar year on one page: all twelve months with every event, in your calendars' colours. Create and edit events, plan leave and review your year.">
+      <!-- YEARLY_APP_ORIGIN is the app's own address, filled in at deploy (.github/workflows/deploy.yml), so search
+           engines list one address whichever host (custom domain, web.app, firebaseapp.com) served the page -->
+      <link rel="canonical"
+            href="YEARLY_APP_ORIGIN/">
+      <!-- How links to Yearly look when shared, and what AI search reads without running the app -->
+      <meta property="og:type"
+            content="website">
+      <meta property="og:site_name"
+            content="Yearly">
+      <meta property="og:title"
+            content="Yearly: Google Calendar year view with all your events">
+      <meta property="og:description"
+            content="All twelve months of your Google Calendar on one page, with every event in its calendar's colour.">
+      <meta property="og:url"
+            content="YEARLY_APP_ORIGIN/">
+      <meta property="og:image"
+            content="YEARLY_APP_ORIGIN/og-image.png">
+      <meta property="og:image:alt"
+            content="A whole year of Google Calendar on one screen, each event a coloured line under its days">
+      <meta name="twitter:card"
+            content="summary_large_image">
+      <script type="application/ld+json">
+            {
+                  "@context": "https://schema.org",
+                  "@type": "WebApplication",
+                  "name": "Yearly",
+                  "url": "YEARLY_APP_ORIGIN/",
+                  "image": "YEARLY_APP_ORIGIN/og-image.png",
+                  "description": "A year view for Google Calendar: all twelve months on one page with every event, plus a day view with Google Tasks, search, a leave planner and a year in review.",
+                  "applicationCategory": "UtilitiesApplication",
+                  "operatingSystem": "Any (web browser)",
+                  "browserRequirements": "Requires JavaScript and a Google account",
+                  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" },
+                  "sameAs": "https://github.com/adrianoBP/yearly"
+            }
+      </script>
       <link rel="preconnect"
             href="https://accounts.google.com">
       <link rel="preconnect"
