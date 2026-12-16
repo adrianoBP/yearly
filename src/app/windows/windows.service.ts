@@ -1,4 +1,4 @@
-import { Injectable, NgZone, signal } from '@angular/core';
+import { ApplicationRef, Injectable, signal } from '@angular/core';
 import { withViewTransition } from '../view-transition';
 import { pushBackStep } from '../back-steps';
 import { EventsListParameters } from './events-list/events-list.component';
@@ -32,7 +32,7 @@ interface Window {
 
 @Injectable()
 export class WindowsService {
-  constructor(private ngZone: NgZone) {}
+  constructor(private appRef: ApplicationRef) {}
 
   /** A signal, so whatever draws the windows (OnPush) redraws when one opens or closes */
   private queue = signal<Window[]>([]);
@@ -79,22 +79,22 @@ export class WindowsService {
   }
 
   closeWindow(closingParameters?: any): void {
-    withViewTransition(this.ngZone, () => this.pop(true, closingParameters), this.closeTransition);
+    withViewTransition(this.appRef, () => this.pop(true, closingParameters), this.closeTransition);
   }
 
   closeAllWindows(): void {
-    withViewTransition(this.ngZone, () => {
+    withViewTransition(this.appRef, () => {
       while (this.anyWindowOpen()) this.pop(true);
     }, this.closeTransition);
   }
 
   back(): void {
-    withViewTransition(this.ngZone, () => this.pop(false), this.closeTransition);
+    withViewTransition(this.appRef, () => this.pop(false), this.closeTransition);
   }
 
   backAllWindows(): void {
     if (!this.anyWindowOpen()) return;
-    withViewTransition(this.ngZone, () => {
+    withViewTransition(this.appRef, () => {
       while (this.anyWindowOpen()) this.pop(false);
     }, this.closeTransition);
   }

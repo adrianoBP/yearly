@@ -147,10 +147,10 @@
   opacity: 1;
 }
 
-/* All 24 hours fill the panel; phones scroll it once the hours get too short to use */
+/* All 24 hours fill the panel; phones scroll it once the hours get too short to use, and zooming (--zh) makes them taller */
 .grid {
   position: relative;
-  flex: 1 0 30rem;
+  flex: 1 0 max(30rem, var(--zh));
   /* Hours outside the range sit beyond the edges; clipped so they don't make the panel scroll */
   overflow: clip;
   overflow-clip-margin: 0.5rem;
@@ -232,8 +232,8 @@
 .block {
   position: absolute;
   top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
-  /* At least one line of text (MIN_BLOCK_REM in the component lays events out by this) */
-  height: max(calc(var(--d) * 100% / var(--rl) - 2px), 1.3rem);
+  /* Its real length, but one line of small text at the least (MIN_BLOCK_REM in the component lays events out by this) */
+  height: max(calc(var(--d) * 100% / var(--rl) - 2px), 0.85rem);
   left: calc(var(--lane) * 100% / var(--lanes));
   width: calc(100% / var(--lanes) - 3px);
   /* Title and time share a line, the time wrapping below when the title needs the room */
@@ -270,8 +270,9 @@
   content: '';
   position: absolute;
   left: 0.2rem;
-  top: 0.2rem;
-  bottom: 0.2rem;
+  /* Less of a margin on a thin event, so the colour still shows */
+  top: min(0.2rem, 25%);
+  bottom: min(0.2rem, 25%);
   width: 3px;
   border-radius: 2px;
   background: var(--c);
@@ -301,6 +302,8 @@
 .block.selected {
   outline-color: var(--c);
   z-index: 3;
+  /* A short one opens to a full line, so its title can be typed */
+  min-height: 1.3rem;
   /* Selected, a touch drags it rather than scrolling the panel */
   touch-action: none;
 }
@@ -392,6 +395,22 @@
 @container (min-height: 3.2rem) {
   .place {
     display: block;
+  }
+}
+
+/* Too short for a line (inside the padding): smaller text, title and time on one line as far as they fit */
+@container (max-height: 0.95rem) {
+  .title,
+  .time {
+    font-size: 0.65rem;
+    line-height: 1.1;
+  }
+}
+
+/* No grip on the shortest, or it would cover the whole event and it couldn't be moved */
+@container (max-height: 0.7rem) {
+  .grip {
+    display: none;
   }
 }
 

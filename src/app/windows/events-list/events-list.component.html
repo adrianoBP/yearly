@@ -109,7 +109,8 @@
 
     <div class="grid"
          [style.--r0]="shown[0]"
-         [style.--rl]="shown[1] - shown[0]">
+         [style.--rl]="shown[1] - shown[0]"
+         [style.--zh]="zoomHeight + 'px'">
       @for (h of hours; track h) {
         <div class="hour"
              [class.out]="h * 60 < shown[0] || h * 60 > shown[1]"

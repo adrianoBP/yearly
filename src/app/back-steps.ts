@@ -17,7 +17,6 @@ function onPopState() {
 
 /** Adds a step; call the returned function when it ends some other way (a close button, a save) */
 export function pushBackStep(undo: () => void): () => void {
-  // Added on first use, from a click, so zone.js runs the undos inside Angular's zone
   if (!listening) addEventListener('popstate', onPopState);
   listening = true;
   steps.push(undo);

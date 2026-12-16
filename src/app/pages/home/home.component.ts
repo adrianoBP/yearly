@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, HostListener, NgZone, ViewChild } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, Component, HostListener, NgZone, ViewChild, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import moment from 'moment';
 import * as lucide from 'lucide';
@@ -64,6 +64,7 @@ export class HomeComponent {
   todayIcon = lucide.CalendarDays;
 
   isLoading = true;
+  private appRef = inject(ApplicationRef);
 
   settings: Settings = {
     calendars: [],
@@ -496,7 +497,7 @@ export class HomeComponent {
   changeYear(newYear: number): Promise<void> {
     const direction = newYear > this.year ? 'next' : newYear < this.year ? 'prev' : '';
     return withViewTransition(
-      this.ngZone,
+      this.appRef,
       () => {
         this.preview = null;
         // A picked start day survives the year change, so events can span years (the end is picked in the new year)

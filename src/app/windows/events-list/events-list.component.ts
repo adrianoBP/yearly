@@ -48,7 +48,7 @@ interface Task {
 
 /**
  * Overlapping events share the width side by side: sets each one's lane and how many lanes its cluster has.
- * minLength: the minutes an event takes up on screen at the least (one line of text), so a short event drawn taller
+ * minLength: the minutes an event takes up on screen at the least, so a short event drawn taller
  * than its time moves beside the next one rather than over it.
  */
 export function layoutLanes(blocks: { start: number; end: number; lane: number; lanes: number }[], minLength = 0) {
@@ -98,10 +98,16 @@ export async function retry<T>(save: () => Promise<T>, tries = 3, wait = 600): P
 }
 
 const DAY = 24 * 60;
-/** Smallest event height, one line of text: keep in step with .block's min height in the CSS (rem) */
-const MIN_BLOCK_REM = 1.3;
+/** Smallest event height, one line of small text: keep in step with .block's min height in the CSS (rem) */
+const MIN_BLOCK_REM = 0.85;
 /** Dragging moves and resizes in these steps (minutes) */
 const SNAP = 15;
+/** Zooming in stops when an hour is this tall (rem) */
+const MAX_HOUR_REM = 10;
+
+/** Two touches: how far apart they are, and the height halfway between them */
+const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+const middle = (t: TouchList) => (t[0].clientY + t[1].clientY) / 2;
 
 @Component({
   selector: 'app-events-list',
@@ -126,6 +132,10 @@ export class EventsListComponent implements OnInit, OnDestroy {
   /** Minutes shown, from and to: 6:00 to 22:00, stretched to the day's events, or all of it when expanded */
   shown: [number, number] = [6 * 60, 22 * 60];
   fullDay = false;
+  /** Zoomed, the hours are this tall (px); below the panel's height they just fill it */
+  zoomHeight = 0;
+  /** Two fingers down: how far apart, the hours' height then, and where between them (0 to 1 down the hours) */
+  private pinch: { distance: number; height: number; at: number } | null = null;
 
   parameters: EventsListParameters;
   events: EventDisplayDetails[] = [];
@@ -183,6 +193,15 @@ export class EventsListComponent implements OnInit, OnDestroy {
     this.showDay();
     this.clock = setInterval(() => this.tickClock(), 30_000);
     this.resize.observe(this.host.nativeElement);
+    // Outside Angular, so only a zoom re-renders, not every scroll; not passive, so the page itself doesn't zoom
+    this.ngZone.runOutsideAngular(() => {
+      const el = this.host.nativeElement;
+      el.addEventListener('wheel', this.onWheel, { passive: false });
+      el.addEventListener('touchstart', this.onTouchStart, { passive: true });
+      el.addEventListener('touchmove', this.onTouchMove, { passive: false });
+      el.addEventListener('touchend', this.onTouchEnd, { passive: true });
+      el.addEventListener('touchcancel', this.onTouchEnd, { passive: true });
+    });
     // Phones: the column may be taller than the panel, so start where the day is happening
     setTimeout(() => this.host.nativeElement.querySelector('.now, .block')?.scrollIntoView({ block: 'center' }));
     this.availableCalendars = await this.calendarService.getCalendars();
@@ -260,6 +279,52 @@ export class EventsListComponent implements OnInit, OnDestroy {
   toggleFullDay() {
     this.fullDay = !this.fullDay;
     this.layout();
+  }
+
+  // ---- Zoom ----
+
+  private grid() {
+    return this.host.nativeElement.querySelector<HTMLElement>('.grid');
+  }
+
+  /** Desktop: Ctrl + wheel (a touchpad pinch comes as one too) zooms around the pointer */
+  private onWheel = (e: WheelEvent) => {
+    const box = e.ctrlKey && this.grid()?.getBoundingClientRect();
+    if (!box) return;
+    e.preventDefault();
+    // Firefox may count in lines
+    const dy = e.deltaMode ? e.deltaY * 40 : e.deltaY;
+    this.zoomTo(box.height * Math.exp(-dy / 400), (e.clientY - box.top) / box.height, e.clientY);
+  };
+
+  /** Not while something is being dragged: its times come from the height it started with */
+  private onTouchStart = (e: TouchEvent) => {
+    const box = e.touches.length === 2 && !this.dragging && !this.creating && !this.draggingTask && this.grid()?.getBoundingClientRect();
+    this.pinch = box ? { distance: Math.max(1, spread(e.touches)), height: box.height, at: (middle(e.touches) - box.top) / box.height } : null;
+  };
+
+  private onTouchMove = (e: TouchEvent) => {
+    if (!this.pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    this.zoomTo((this.pinch.height * spread(e.touches)) / this.pinch.distance, this.pinch.at, middle(e.touches));
+  };
+
+  private onTouchEnd = (e: TouchEvent) => {
+    if (e.touches.length < 2) this.pinch = null;
+  };
+
+  /** Makes the hours `height` px tall (MAX_HOUR_REM an hour at most), keeping the point `at` (0 to 1 down them) at clientY */
+  private zoomTo(height: number, at: number, clientY: number) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    this.zoomHeight = Math.min(height, ((this.shown[1] - this.shown[0]) / 60) * MAX_HOUR_REM * rem);
+    this.cdr.detectChanges();
+    const grid = this.grid();
+    const box = grid?.getBoundingClientRect();
+    const scroller = grid?.closest<HTMLElement>('.day');
+    if (box && scroller) scroller.scrollTop += box.top + at * box.height - clientY;
+    // Events' least lengths and the task names that fit depend on the height
+    this.layout();
+    this.cdr.detectChanges();
   }
 
   private tickClock() {
@@ -457,6 +522,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     };
     const timer = setTimeout(() => {
       stop();
+      // A pinch with one finger held still isn't a long press
+      if (this.pinch) return;
       navigator.vibrate?.(15);
       this.ngZone.run(() => {
         lift();
@@ -545,8 +612,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.dragged = false;
       return;
     }
-    // A new event is still named in place
-    if (block.draft) return this.startEdit(block);
+    if (block.draft) return this.openDraft(block);
     this.openDetails(block);
   }
 
@@ -554,7 +620,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     if (e.target !== e.currentTarget) return; // Typing in the title box
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (block.draft) this.startEdit(block);
+      if (block.draft) this.openDraft(block);
       else this.openDetails(block);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && block.event.canEdit && !block.draft) {
       this.deleteEvent(block.event);
@@ -808,6 +874,28 @@ export class EventsListComponent implements OnInit, OnDestroy {
   /** Drafts never get here: their toolbar shows once they're saved */
   openDetails(block: Block) {
     this.openEvent(block.event);
+  }
+
+  /** A new event in the full editor, with the times drawn and any title typed; saving there creates it, Cancel drops it */
+  private openDraft(block: Block) {
+    if (block.saving) return;
+    const { event } = block;
+    if (this.editing === block) event.title = this.editTitle.trim();
+    event.startMoment = this.dayStart.add(block.start, 'minutes');
+    event.endMoment = this.dayStart.add(block.end, 'minutes');
+    // Leaving the title box now mustn't save or drop the draft (commitTitle skips once nothing is being edited)
+    this.editing = null;
+    this.windowsService.openWindow(
+      'edit-event',
+      { date: this.parameters.date, event, isNewEvent: true, neighbours: this.events } as EditEventParameters,
+      null,
+      (created: Event) => {
+        if (!created) return this.removeDraft(block);
+        this.addCreated(block, created);
+        this.say('Event created', undefined, true);
+      },
+      () => this.removeDraft(block)
+    );
   }
 
   openEvent(event: EventDisplayDetails): void {
