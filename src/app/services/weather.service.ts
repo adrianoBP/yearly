@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import moment from 'moment';
-import { DailyForecast, OpenMeteoDaily, namesPlace, toForecast, upcomingLocations, withoutRepeatedStreet, withoutStreetAddress } from '../features/weather';
+import { DailyForecast, DayWeather, OpenMeteoForecast, dayWeather, namesPlace, toForecast, upcomingLocations, withoutRepeatedStreet, withoutStreetAddress } from '../features/weather';
 import { Event } from '../interfaces/event.interface';
 import { IntegrationsService } from './integrations.service';
 
@@ -68,16 +68,30 @@ export class WeatherService {
     const to = moment.min(end.clone().subtract(1, 'ms').startOf('day'), today.clone().add(FORECAST_DAYS - 1, 'days'));
     if (to.isBefore(from)) return null;
 
-    // The place's whole forecast, not just these dates: every event there shares one saved copy,
-    // which an offline device still finds on later days (the stale fallback in fetchCached)
-    const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(3)}&longitude=${place.lon.toFixed(3)}` +
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max' +
-      `&timezone=auto&forecast_days=${FORECAST_DAYS}`;
-    const response = await this.integrations.fetchCached<{ daily: OpenMeteoDaily }>(url, `forecast:${url}`, 60 * 60 * 1000);
+    const response = await this.fetchForecast(place);
     const [first, last] = [from.format('YYYY-MM-DD'), to.format('YYYY-MM-DD')];
     const days = toForecast(response.daily).filter((day) => day.date >= first && day.date <= last);
     return days.length ? days : null;
+  }
+
+  /** The place's weather hour by hour over the day starting at dayStart; null when the forecast doesn't reach it */
+  async day(place: Place, dayStart: moment.Moment): Promise<DayWeather | null> {
+    const today = moment().startOf('day');
+    if (dayStart.isBefore(today) || !dayStart.isBefore(today.clone().add(FORECAST_DAYS, 'days'))) return null;
+    return dayWeather(await this.fetchForecast(place), dayStart.valueOf());
+  }
+
+  /**
+   * The place's whole forecast, daily and hourly: every event and day there shares one saved copy,
+   * which an offline device still finds on later days (the stale fallback in fetchCached)
+   */
+  private fetchForecast(place: Place): Promise<OpenMeteoForecast> {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(3)}&longitude=${place.lon.toFixed(3)}` +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset' +
+      '&hourly=weather_code,temperature_2m,precipitation_probability' +
+      `&timezone=auto&forecast_days=${FORECAST_DAYS}`;
+    return this.integrations.fetchCached<OpenMeteoForecast>(url, `forecast:${url}`, 60 * 60 * 1000);
   }
 
   private prefetching = false;

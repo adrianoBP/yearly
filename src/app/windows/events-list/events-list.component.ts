@@ -13,6 +13,9 @@ import { EditEventParameters } from '../event-edit/event-edit.component';
 import { GoogleCalendar } from '../../services/google/calendar.service';
 import { UserService } from '../../services/api/user.service';
 import { DayTask, GoogleTasksService, NEEDS_TASKS_ACCESS, taskLinkId } from '../../services/google/tasks.service';
+import { WeatherService } from '../../services/weather.service';
+import { SettingsService } from '../../services/settings.service';
+import { DayWeather, HourWeather, RAIN_SHOWN, Sky, hourSky, placesByHour, rainRuns } from '../../features/weather';
 
 export interface EventsListParameters extends WindowParameters {
   events: Event[];
@@ -109,6 +112,26 @@ const SNAP = 15;
 /** Zooming in stops when an hour is this tall (rem) */
 const MAX_HOUR_REM = 10;
 
+/** 'hidden' once the weather beside the hours is turned off on this device */
+const WEATHER_KEY = 'dayWeather';
+/** Every hour gets its weather once an hour is this tall (rem), else only the labelled ones */
+const HOURLY_WEATHER_REM = 2;
+/** Each sky's name, its icon by day and by night, and their colours (CSS classes) */
+const SKY: Record<Sky, [string, lucide.IconNode, lucide.IconNode, string, string]> = {
+  clear: ['Clear', lucide.Sun, lucide.Moon, 'sun', 'moon'],
+  partly: ['Partly cloudy', lucide.CloudSun, lucide.CloudMoon, 'sun', 'moon'],
+  cloudy: ['Cloudy', lucide.Cloud, lucide.Cloud, 'cloud', 'cloud'],
+  fog: ['Fog', lucide.CloudFog, lucide.CloudFog, 'cloud', 'cloud'],
+  drizzle: ['Drizzle', lucide.CloudDrizzle, lucide.CloudDrizzle, 'wet', 'wet'],
+  // Two colours: a yellow sun (or the moon's) over a blue rain cloud
+  showers: ['Showers', lucide.CloudSunRain, lucide.CloudMoonRain, 'shower', 'shower-night'],
+  rain: ['Rain', lucide.CloudRain, lucide.CloudRain, 'wet', 'wet'],
+  heavy: ['Heavy rain', lucide.CloudRainWind, lucide.CloudRainWind, 'wet', 'wet'],
+  freezing: ['Freezing rain', lucide.CloudRain, lucide.CloudRain, 'wet', 'wet'],
+  snow: ['Snow', lucide.CloudSnow, lucide.CloudSnow, 'snow', 'snow'],
+  storm: ['Thunderstorms', lucide.CloudLightning, lucide.CloudLightning, 'storm', 'storm'],
+};
+
 /** Two touches: how far apart they are, and the height halfway between them */
 const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 const middle = (t: TouchList) => (t[0].clientY + t[1].clientY) / 2;
@@ -131,6 +154,9 @@ export class EventsListComponent implements OnInit, OnDestroy {
   undoIcon = lucide.Undo2;
   expandIcon = lucide.ChevronsUpDown;
   foldIcon = lucide.ChevronsDownUp;
+  weatherIcon = lucide.CloudSun;
+  dropIcon = lucide.Droplet;
+  rainShown = RAIN_SHOWN;
   dayPinId = '';
   hours = Array.from({ length: 25 }, (_, h) => h);
   /** Minutes shown, from and to: 6:00 to 22:00, stretched to the day's events, or all of it when expanded */
@@ -170,6 +196,18 @@ export class EventsListComponent implements OnInit, OnDestroy {
   /** ok: something was saved (shown with a tick) */
   message: { text: string; action?: { label: string; run: () => void }; ok?: boolean } | null = null;
 
+  /** Hour by hour (0–23), the weather where the day's events are; null where there's none */
+  weather: (HourWeather | null)[] = [];
+  /** Sunrise and sunset there, in minutes */
+  sunTimes: { at: number; rise: boolean }[] = [];
+  /** Stretches of likely rain, in minutes: shown even with the weather turned off */
+  rain: { start: number; end: number }[] = [];
+  showWeather = localStorage.getItem(WEATHER_KEY) !== 'hidden';
+  /** The day and places the weather was loaded for, so it reloads only when they change */
+  private weatherFor = '';
+  /** How tall an hour is drawn (rem) */
+  private hourRem = 0;
+
   availableCalendars: GoogleCalendar[] = [];
   private clock?: ReturnType<typeof setInterval>;
   private messageTimer?: ReturnType<typeof setTimeout>;
@@ -186,6 +224,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     public countdowns: CountdownsService,
     public features: FeaturesService,
     private tasksService: GoogleTasksService,
+    private weatherService: WeatherService,
+    private settingsService: SettingsService,
     private host: ElementRef<HTMLElement>,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef
@@ -244,6 +284,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
         .map((event) => ({ event, start: this.minutes(event.startMoment), end: this.minutes(event.endMoment), lane: 0, lanes: 1 })),
       ...drafts,
     ];
+    this.loadWeather(onDay.filter((e) => !isTask(e)));
     // The new blocks replace the old ones: keep the same event selected
     const selected = this.selected;
     this.selected = selected && (selected.draft ? selected : this.blocks.find((b) => b.event.id === selected.event.id) ?? null);
@@ -264,6 +305,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     // Before the first render there's no height to measure; the ResizeObserver lays out again once there is
     const minLength = perMinute ? (MIN_BLOCK_REM * rem + 2) / perMinute : 0;
+    this.hourRem = (perMinute * 60) / rem;
     layoutLanes(this.blocks, minLength);
     // A name fits where no event is drawn within 10 minutes of the task
     for (const task of this.tasks)
@@ -288,6 +330,83 @@ export class EventsListComponent implements OnInit, OnDestroy {
     const m = h * 60;
     if (m === from || m === to) return true;
     return m > from + 60 && m < to - 60 && h % (to - from > 1080 ? 3 : 2) === 0;
+  }
+
+  // ---- Weather ----
+
+  /** The weather where you'll be in each hour: by the events' places, and home at either end of the day */
+  private async loadWeather(events: EventDisplayDetails[]) {
+    const places = placesByHour(
+      events.map((e) => ({
+        location: e.location,
+        start: this.minutes(e.startMoment),
+        end: this.minutes(e.endMoment),
+        allDay: e.isAllDay,
+        startsBefore: e.startsBefore,
+        endsAfter: e.endsAfter,
+      })),
+      this.settingsService.getSettings().homeAddress
+    );
+    const key = this.dayKey + places.join('|');
+    if (key === this.weatherFor) return;
+    this.weatherFor = key;
+    this.weather = [];
+    this.sunTimes = [];
+    this.rain = [];
+    if (!this.features.isOn('weather') || !places.some(Boolean)) return;
+    const days = new Map<string, DayWeather | null>();
+    for (const place of new Set(places.filter((p) => p !== null))) {
+      const day = await this.weatherService
+        .geocode(place)
+        .then((found) => found && this.weatherService.day(found, this.dayStart))
+        // That place just has no weather
+        .catch(() => null);
+      days.set(place, day);
+    }
+    // Moved to another day, or the places changed, while this one loaded
+    if (key !== this.weatherFor) return;
+    this.weather = places.map((place, h) => (place ? days.get(place)?.hours[h] : null) ?? null);
+    // Each place's sunrise and sunset, where you're at that place then
+    this.sunTimes = [...days].flatMap(([place, day]) =>
+      [
+        { at: day?.sunrise ?? null, rise: true },
+        { at: day?.sunset ?? null, rise: false },
+      ].filter((sun): sun is { at: number; rise: boolean } => sun.at !== null && places[Math.floor(sun.at / 60)] === place)
+    );
+    this.rain = rainRuns(this.weather);
+    this.cdr.markForCheck();
+  }
+
+  /** Stronger blue the likelier the rain, hour by hour down the bar */
+  rainFill(run: { start: number; end: number }): string {
+    const hours = this.weather.slice(run.start / 60, run.end / 60);
+    const blue = (i: number) => `rgb(59 130 246 / ${(hours[i]?.rain ?? 0) / 100})`;
+    const stops = hours.map((_, i) => `${blue(i)} ${(((i + 0.5) / hours.length) * 100).toFixed(1)}%`);
+    return `linear-gradient(${blue(0)} 0%, ${stops.join(', ')}, ${blue(hours.length - 1)} 100%)`;
+  }
+
+  hasWeather(): boolean {
+    return this.weather.some(Boolean);
+  }
+
+  /** The hour's weather where it's drawn: every hour once the hours are tall enough, else the labelled ones */
+  weatherAt(h: number): HourWeather | null {
+    const hour = this.weather[h] ?? null;
+    return hour && (this.hourRem >= HOURLY_WEATHER_REM || this.labelled(h)) ? hour : null;
+  }
+
+  /** Its icon (a moon in the dark), colour and name */
+  sky(hour: HourWeather, h: number): { icon: lucide.IconNode; tone: string; label: string } {
+    const [label, day, night, dayTone, nightTone] = SKY[hourSky(hour)];
+    const [rise, set] = [this.sunTimes.find((s) => s.rise)?.at ?? 0, this.sunTimes.find((s) => !s.rise)?.at ?? DAY];
+    const mid = h * 60 + 30;
+    const dark = mid < rise || mid > set;
+    return dark ? { icon: night, tone: nightTone, label } : { icon: day, tone: dayTone, label };
+  }
+
+  toggleWeather() {
+    this.showWeather = !this.showWeather;
+    localStorage.setItem(WEATHER_KEY, this.showWeather ? 'shown' : 'hidden');
   }
 
   toggleFullDay() {

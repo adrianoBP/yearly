@@ -48,11 +48,32 @@
 
   <div class="side"
        (scroll)="legMenu.hidePopover()">
-    <app-date-picker label="Days"
-                     [range]="true"
-                     [value]="from"
-                     [rangeEnd]="to"
-                     (rangeChange)="setRange($event)" />
+    <div class="day-nav">
+      <app-date-picker label="Days"
+                       [range]="true"
+                       [value]="from"
+                       [rangeEnd]="to"
+                       (rangeChange)="setRange($event)" />
+      <button class="icon-btn"
+              aria-label="Previous days"
+              title="Previous days"
+              (click)="shiftRange(-1)">
+        <svg class="i-left" [appIcon]="prevIcon" />
+      </button>
+      <button class="icon-btn"
+              aria-label="Today"
+              title="Today"
+              [disabled]="isToday()"
+              (click)="goToToday()">
+        <svg [appIcon]="todayIcon" />
+      </button>
+      <button class="icon-btn"
+              aria-label="Next days"
+              title="Next days"
+              (click)="shiftRange(1)">
+        <svg class="i-right" [appIcon]="nextIcon" />
+      </button>
+    </div>
 
     @if (from === to) {
       <div class="modes"

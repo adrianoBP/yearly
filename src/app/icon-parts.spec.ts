@@ -17,6 +17,8 @@ const parts: [string, lucide.IconNode, string[]][] = [
   ['i-swing: three fronds, trunk last', lucide.TreePalm, ['frond', 'frond', 'frond', 'trunk']],
   ['i-drop: pin, map, pin dot', lucide.MapPinned, ['pin', 'map', 'circle 12']],
   ['i-pin: needle, head', lucide.Pin, ['M12 17v5', 'head']],
+  ['showers: sun (5 parts), cloud, two drops', lucide.CloudSunRain, ['M12 2v2', 'ray', 'M20 12h2', 'ray', 'sun', 'cloud', 'M11 20v2', 'M7 19v2']],
+  ['showers at night: drop, moon, cloud, drop', lucide.CloudMoonRain, ['M11 20v2', 'moon', 'cloud', 'M7 19v2']],
   ['i-days: frame (4 parts), then 6 days', lucide.CalendarDays, ['M8 2v3', 'M16 2v3', 'rect', 'M3 9h18', 'M8 13h.01', 'M12 13h.01', 'M16 13h.01', 'M8 17h.01', 'M12 17h.01', 'M16 17h.01']],
 ];
 

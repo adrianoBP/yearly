@@ -4,7 +4,7 @@ import { mergeSync } from '../services/sync';
 import { findFlight } from './flight';
 import { findBridges, holidaysFor } from './leave-planner';
 import { parseEventText } from './text-event';
-import { namesPlace, upcomingLocations, weatherWarnings, withoutRepeatedStreet, withoutStreetAddress } from './weather';
+import { dayWeather, hourSky, namesPlace, placesByHour, rainRuns, upcomingLocations, weatherWarnings, withoutRepeatedStreet, withoutStreetAddress } from './weather';
 import { isTrip, tripNights, yearStats } from './year-review';
 import { parseAviationstack } from './flight-status';
 import { bufferVerdict, decodePolyline, distanceKm, geohash, neighbours, routeSummary, routeTtlMs, transitRoute, travelTime, directionsUrl } from './travel';
@@ -91,6 +91,124 @@ describe('weatherWarnings', () => {
       'Freezing (-6°)',
     ]);
     expect(weatherWarnings({ date: '', code: 1, max: 20, min: 10, rain: 0, wind: 10 })).toEqual([]);
+  });
+});
+
+describe('dayWeather', () => {
+  // Tokyo (UTC+9), seen from a day starting at midnight UTC on 19 Dec
+  const forecast = {
+    utc_offset_seconds: 9 * 3600,
+    daily: {
+      time: ['2026-12-19', '2026-12-20'],
+      weather_code: [0, 0],
+      temperature_2m_max: [10, 10],
+      temperature_2m_min: [2, 2],
+      precipitation_probability_max: [0, 0],
+      wind_speed_10m_max: [5, 5],
+      sunrise: ['2026-12-19T06:45', '2026-12-20T06:46'],
+      sunset: ['2026-12-19T16:30', '2026-12-20T16:31'],
+    },
+    hourly: {
+      time: ['2026-12-19T08:00', '2026-12-19T09:00', '2026-12-19T10:00', '2026-12-20T08:00', '2026-12-20T09:00'],
+      weather_code: [3, 61, 61, 0, 0],
+      temperature_2m: [4.4, 5.6, 6, 3, 3],
+      precipitation_probability: [10, 70, null, 0, 0],
+    },
+  };
+  const dayStart = Date.UTC(2026, 11, 19);
+
+  it("lays the place's local hours over the viewer's day", () => {
+    const day = dayWeather(forecast, dayStart);
+    // 09:00 in Tokyo is 00:00 UTC
+    expect(day.hours[0]).toEqual({ code: 61, temp: 6, rain: 70 });
+    expect(day.hours[1]).toEqual({ code: 61, temp: 6, rain: 0 });
+    expect(day.hours[23]).toEqual({ code: 0, temp: 3, rain: 0 });
+    expect(day.hours[5]).toBeNull();
+  });
+
+  it('finds the sunrise and sunset that fall in the day', () => {
+    // 16:30 on the 19th and 06:46 on the 20th in Tokyo are 07:30 and 21:46 UTC on the 19th
+    expect(dayWeather(forecast, dayStart)).toEqual(expect.objectContaining({ sunrise: 21 * 60 + 46, sunset: 7 * 60 + 30 }));
+  });
+});
+
+describe('placesByHour', () => {
+  it("follows the events' places through the day", () => {
+    const places = placesByHour([
+      { location: 'Lowdown Coffee', start: 9 * 60, end: 10.5 * 60, allDay: false },
+      { location: '', start: 11 * 60, end: 12 * 60, allDay: false },
+      { location: 'Ox and Finch, Glasgow', start: 19.5 * 60, end: 22 * 60, allDay: false },
+    ]);
+    expect(places[7]).toBe('Lowdown Coffee'); // before the first: its place
+    expect(places[11]).toBe('Lowdown Coffee'); // no place on the 11:00 call: still there
+    expect(places[19]).toBe('Ox and Finch, Glasgow'); // dinner starts within the hour
+    expect(places[23]).toBe('Ox and Finch, Glasgow');
+  });
+
+  it("uses an all-day event's place when no timed one has one", () => {
+    expect(placesByHour([{ location: 'Paris', start: 0, end: 1440, allDay: true }])[12]).toBe('Paris');
+    // Flying out: at the airport until the flight lands, then on the trip
+    const flying = placesByHour([
+      { location: 'Glasgow Airport', start: 8 * 60, end: 12 * 60 + 5, allDay: false },
+      { location: 'Rome', start: 0, end: 1440, allDay: true },
+    ]);
+    expect([flying[6], flying[12], flying[13]]).toEqual(['Glasgow Airport', 'Glasgow Airport', 'Rome']);
+    expect(placesByHour([{ start: 600, end: 660, allDay: false }])[12]).toBeNull();
+  });
+});
+
+describe('placesByHour with a home', () => {
+  const home = 'Leith Walk, Edinburgh';
+  const dinner = { location: 'Ox and Finch, Glasgow', start: 19 * 60, end: 22 * 60, allDay: false };
+
+  it('starts and ends the day at home', () => {
+    const places = placesByHour([dinner], home);
+    expect([places[8], places[19], places[22]]).toEqual([home, 'Ox and Finch, Glasgow', home]);
+  });
+
+  it('shows home on a day with no places, but a one-day all-day place wins', () => {
+    expect(placesByHour([], home)[12]).toBe(home);
+    expect(placesByHour([{ location: 'Conference, London', start: 0, end: 1440, allDay: true }], home)[12]).toBe('Conference, London');
+  });
+
+  it('keeps a trip over home at the ends it covers', () => {
+    const flight = { location: 'Glasgow Airport', start: 8 * 60, end: 12 * 60, allDay: false };
+    // Flying out: home first, the trip once landed
+    const out = placesByHour([flight, { location: 'Rome', start: 0, end: 1440, allDay: true, endsAfter: true }], home);
+    expect([out[6], out[13]]).toEqual([home, 'Rome']);
+    // Mid-trip: the trip at both ends
+    const mid = placesByHour([dinner, { location: 'Rome', start: 0, end: 1440, allDay: true, startsBefore: true, endsAfter: true }], home);
+    expect([mid[9], mid[23]]).toEqual(['Rome', 'Rome']);
+    // Flying back: the trip first, home after
+    const back = placesByHour([flight, { location: 'Rome', start: 0, end: 1440, allDay: true, startsBefore: true }], home);
+    expect([back[6], back[13]]).toEqual(['Rome', home]);
+  });
+});
+
+describe('hourSky', () => {
+  const sky = (code: number, rain: number) => hourSky({ code, temp: 5, rain });
+  it('grades rain from drizzle to heavy', () => {
+    expect([sky(51, 40), sky(61, 60), sky(63, 70), sky(65, 90), sky(80, 50), sky(81, 60), sky(82, 90)]).toEqual([
+      'drizzle', 'rain', 'rain', 'heavy', 'showers', 'showers', 'heavy',
+    ]);
+    expect([sky(56, 50), sky(67, 50), sky(73, 80), sky(95, 80)]).toEqual(['freezing', 'freezing', 'snow', 'storm']);
+  });
+
+  it('shows rain only from a 30% chance', () => {
+    expect([sky(51, 24), sky(61, 29), sky(80, 10), sky(61, 30)]).toEqual(['cloudy', 'cloudy', 'cloudy', 'rain']);
+    // Not rain: kept whatever the chance
+    expect([sky(0, 0), sky(2, 5), sky(73, 10)]).toEqual(['clear', 'partly', 'snow']);
+  });
+});
+
+describe('rainRuns', () => {
+  it('joins hours of likely rain', () => {
+    const hours = Array.from({ length: 24 }, (_, h) => ({ code: 61, temp: 5, rain: [16, 17, 19].includes(h) ? 70 : 20 }));
+    expect(rainRuns(hours)).toEqual([
+      { start: 960, end: 1080 },
+      { start: 1140, end: 1200 },
+    ]);
+    expect(rainRuns([null, null])).toEqual([]);
   });
 });
 

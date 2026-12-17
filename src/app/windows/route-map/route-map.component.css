@@ -73,6 +73,18 @@
   overflow-y: auto;
 }
 
+/* The days picker with back, Today and forward beside it */
+.day-nav {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.day-nav app-date-picker {
+  flex: 1;
+  min-width: 0;
+}
+
 .muted {
   color: var(--text-muted);
 }

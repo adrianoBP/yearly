@@ -66,6 +66,7 @@
 
 @for (key of [dayKey]; track key) {
   <div class="sheet-body day" [class]="slide"
+       [class.wx-on]="showWeather && hasWeather()"
        (appSwipe)="switchDay($event)">
     @if (allDay.length || untimedTasks.length) {
       <div class="all-day stagger">
@@ -101,6 +102,17 @@
       </div>
     }
 
+    <!-- Weather beside the hours: this hides it all but the rain bar -->
+    @if (hasWeather()) {
+      <button class="wx-toggle"
+              [attr.aria-pressed]="showWeather"
+              [title]="showWeather ? 'Hide the weather' : 'Show the weather'"
+              (click)="toggleWeather()">
+        <svg [appIcon]="weatherIcon" />
+        {{ showWeather ? 'Hide' : 'Weather' }}
+      </button>
+    }
+
     <!-- Hidden night hours: a click shows the whole day -->
     <button class="band"
             [class.gone]="shown[0] === 0"
@@ -116,10 +128,35 @@
              [class.out]="h * 60 < shown[0] || h * 60 > shown[1]"
              [class.edge]="h * 60 === shown[0] || h * 60 === shown[1]"
              [style.--h]="h">
-          @if (labelled(h)) {
+          @let hour = weatherAt(h);
+          @if (labelled(h) || (hour && showWeather)) {
             <span>{{ h }}</span>
           }
+          @if (hour) {
+            @let look = sky(hour, h);
+            <span class="wx"
+                  [class]="look.tone"
+                  [title]="look.label + ', ' + hour.temp + '°' + (hour.rain ? ', ' + hour.rain + '% rain' : '')"><svg [appIcon]="look.icon" />{{ hour.temp }}°</span>
+            @if (hour.rain >= rainShown) {
+              <span class="wx-rain"
+                    aria-hidden="true"><svg [appIcon]="dropIcon" />{{ hour.rain }}%</span>
+            }
+          }
         </div>
+      }
+
+      <!-- Rain: a bar at the hours' edge that no event covers, bluer the likelier it is -->
+      @for (run of rain; track run.start) {
+        <div class="rain-bar"
+             [style.--s]="run.start"
+             [style.--d]="run.end - run.start"
+             [style.background]="rainFill(run)"
+             aria-hidden="true"></div>
+      }
+      @for (sun of sunTimes; track sun.rise) {
+        <span class="sun-tick"
+              [style.--s]="sun.at"
+              [title]="sun.rise ? 'Sunrise' : 'Sunset'">{{ time(sun.at) }}</span>
       }
 
       @for (task of tasks; track task.event.id) {

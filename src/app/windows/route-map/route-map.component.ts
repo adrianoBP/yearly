@@ -147,6 +147,9 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   pinIcon = lucide.MapPin;
   routeIcon = lucide.Route;
   chevronIcon = lucide.ChevronDown;
+  prevIcon = lucide.ChevronLeft;
+  nextIcon = lucide.ChevronRight;
+  todayIcon = lucide.CalendarDays;
   checkIcon = lucide.Check;
   layersIcon = lucide.Layers;
   directionsIcon = lucide.Navigation;
@@ -341,6 +344,22 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     this.from = from;
     this.to = to;
     this.load();
+  }
+
+  /** Moves the days in view back or forward by their own length: one day at a time, a week a week at a time */
+  shiftRange(direction: 1 | -1) {
+    const days = (moment(this.to).diff(this.from, 'days') + 1) * direction;
+    const move = (key: string) => toDateKey(moment(key).add(days, 'days').toDate());
+    this.setRange({ from: move(this.from), to: move(this.to) });
+  }
+
+  goToToday() {
+    const today = toDateKey(new Date());
+    this.setRange({ from: today, to: today });
+  }
+
+  isToday() {
+    return this.from === this.to && this.from === toDateKey(new Date());
   }
 
   focus(stop: Stop) {

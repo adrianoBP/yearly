@@ -314,8 +314,9 @@
 
 .block.dragging {
   cursor: grabbing;
-  transform: scale(1.02);
-  box-shadow: var(--shadow-lg);
+  /* Lifted by a small shadow only: growing it would push its edges off the hour lines it snaps to */
+  height: max(calc(var(--d) * 100% / var(--rl)), 0.85rem);
+  box-shadow: 0 4px 12px rgb(16 24 40 / 0.12), 0 1px 3px rgb(16 24 40 / 0.06);
   z-index: 4;
   /* Follows the pointer step by step, without the overshoot */
   transition:
@@ -346,6 +347,8 @@
 /* Fades while Google saves it (a transition: swapping the animation would replay the entrance) */
 .block.ghost {
   border: 1.5px dashed var(--c);
+  /* Its full length while drawn, so the end sits on the hour line it snaps to (at rest, 2px short to part it from the next) */
+  height: max(calc(var(--d) * 100% / var(--rl)), 0.85rem);
   animation: none;
   transition: none;
 }
@@ -519,7 +522,8 @@
 
 .task {
   position: absolute;
-  left: calc(1.3rem + var(--nth, 0) * 1.35rem);
+  /* At the gutter's right, so it moves over when the weather widens the gutter */
+  left: calc(var(--gutter) - 1.45rem + var(--nth, 0) * 1.35rem);
   top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
   display: flex;
   align-items: center;
@@ -793,6 +797,8 @@
 @media (prefers-reduced-motion: reduce) {
   .block,
   .block.draft,
+  .hour span.wx,
+  .rain-bar,
   .next,
   .prev {
     animation: none;
@@ -818,4 +824,185 @@
 
 .menu button:is(:hover, :focus-visible) {
   padding-left: 0.75rem;
+}
+
+/* -- Weather beside the hours: icon and temperature on the hour's line, rain under it, sunrise and sunset at their minute -- */
+/* Registered so the gutter (and everything placed by it) slides when the weather turns on or off */
+@property --gutter {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 44px;
+}
+
+.day {
+  transition: --gutter 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.day.wx-on {
+  --gutter: 5rem;
+}
+
+.wx-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0 0 0.25rem 0.4rem;
+  padding: 0.1rem 0.45rem 0.1rem 0.25rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--text-faint);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, transform 0.2s var(--spring);
+}
+
+.wx-toggle:hover {
+  color: var(--text-muted);
+  background: var(--surface-2);
+}
+
+.wx-toggle:active {
+  transform: scale(0.94);
+}
+
+.wx-toggle svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: currentColor;
+  fill-opacity: 0.16;
+  transition: color 0.2s;
+}
+
+.wx-toggle[aria-pressed='true'] svg {
+  color: #f59e0b;
+}
+
+.hour span.wx {
+  left: 1.3rem;
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  animation: wx-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Soft-filled, in the colour of the sky */
+.wx svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex-shrink: 0;
+  color: var(--tone);
+  fill: currentColor;
+  fill-opacity: 0.16;
+}
+
+.wx.sun { --tone: #f59e0b; }
+.wx.moon { --tone: #818cf8; }
+.wx.cloud { --tone: #94a3b8; }
+.wx.wet { --tone: #3b82f6; }
+.wx.snow { --tone: #0ea5e9; }
+.wx.storm { --tone: #8b5cf6; }
+.wx:is(.shower, .shower-night) { --tone: #3b82f6; }
+
+/* Showers: the sun's (or moon's) strokes in their own colour, by position (checked in icon-parts.spec.ts);
+   ::ng-deep: the icon draws its strokes itself, so they don't carry this component's style scope */
+.wx.shower svg ::ng-deep :nth-child(-n + 5) {
+  color: #f59e0b;
+}
+
+.wx.shower-night svg ::ng-deep :nth-child(2) {
+  color: #818cf8;
+}
+
+.hour span.wx-rain {
+  top: 0.45rem;
+  left: 1.35rem;
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  transform: none;
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #3b82f6;
+  white-space: nowrap;
+}
+
+.wx-rain svg {
+  width: 0.55rem;
+  height: 0.55rem;
+}
+
+/* The time in amber, with a short mark pointing at the day */
+.sun-tick {
+  position: absolute;
+  right: calc(100% - var(--gutter) + 0.45rem);
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding-left: 0.1rem;
+  transform: translateY(-50%);
+  font-size: 0.56rem;
+  font-weight: 600;
+  color: #d97706;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface);
+  z-index: 4;
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s, translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sun-tick::after {
+  content: '';
+  width: 0.4rem;
+  height: 2px;
+  margin-right: -0.45rem;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.hour span.wx,
+.hour span.wx-rain {
+  transition: opacity 0.25s, translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Turned off: all of it fades back to the left as the gutter narrows, but the rain bar */
+.day:not(.wx-on) :is(.wx, .wx-rain, .sun-tick) {
+  opacity: 0;
+  translate: -0.4rem 0;
+  pointer-events: none;
+}
+
+.rain-bar {
+  position: absolute;
+  left: calc(var(--gutter) - 5px);
+  width: 3px;
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl) + 2px);
+  height: calc(var(--d) * 100% / var(--rl) - 4px);
+  border-radius: 2px;
+  z-index: 1;
+  pointer-events: none;
+  transform-origin: top;
+  animation: rain-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both 0.15s;
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes wx-in {
+  from {
+    opacity: 0;
+    translate: -0.3rem 0;
+  }
+}
+
+@keyframes rain-grow {
+  from {
+    transform: scaleY(0);
+  }
 }
