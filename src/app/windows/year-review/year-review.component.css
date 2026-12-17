@@ -90,7 +90,25 @@ h3 {
   display: grid;
   grid-template-columns: 6.5rem 1fr auto;
   gap: 0.6rem;
+  align-items: center;
   padding: 0.35rem 0;
+}
+
+.busiest button {
+  justify-self: start;
+  margin-left: -0.4rem;
+  padding: 0.1rem 0.4rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.busiest button:hover {
+  background: var(--border);
+  color: var(--text);
 }
 
 .busiest li + li {

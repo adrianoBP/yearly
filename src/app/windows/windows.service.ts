@@ -69,6 +69,11 @@ export class WindowsService {
     this.queue.update((queue) => [...queue, window]);
   }
 
+  /** Puts another window in the top one's place; its back step stays, as closing one and opening another would race */
+  replaceWindow(type: WindowType, parameters?: WindowParametersType): void {
+    this.queue.update((queue) => [...queue.slice(0, -1), { ...queue.at(-1)!, type, parameters }]);
+  }
+
   getOpenedWindow(): Window | null {
     return this.windowQueue[this.windowQueue.length - 1] || null;
   }

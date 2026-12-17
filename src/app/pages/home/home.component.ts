@@ -558,8 +558,8 @@ export class HomeComponent {
     this.openDay(date, side);
   }
 
-  /** The day's panel, listing its events */
-  private openDay(date: Date, side: 'left' | 'right') {
+  /** The day's panel, listing its events; `replace` puts it in the top window's place */
+  private openDay(date: Date, side: 'left' | 'right', replace = false) {
     const parameters: EventsListParameters = {
       events: this.allEventsByDay.get(dayKey(date)) ?? [],
       date,
@@ -572,7 +572,8 @@ export class HomeComponent {
       eventsOn: (day) => (day.getFullYear() === this.year ? this.allEventsByDay.get(dayKey(day)) ?? [] : null),
     };
     // Every change in the panel reaches the calendar as it's saved, through the callbacks above
-    this.windowsService.openWindow('list-events', parameters, side);
+    if (replace) this.windowsService.replaceWindow('list-events', parameters);
+    else this.windowsService.openWindow('list-events', parameters, side);
   }
 
   private pickNewEventDay(date: Date, side: 'left' | 'right') {
@@ -850,7 +851,7 @@ export class HomeComponent {
     const own = new Set(
       this.calendars.filter(isWritableCalendar).map((c) => c.id)
     );
-    const events = this.events.filter((e) => e.id !== TEMP_EVENT_ID && own.has(e.calendarId));
+    const events = this.events.filter((e) => e.id !== TEMP_EVENT_ID && !isTask(e) && own.has(e.calendarId));
     const calendars = this.calendars
       .filter((c) => own.has(c.id))
       .map((c) => ({ id: c.id, name: this.calendarService.getCalendarName(c), colour: c.backgroundColor }));
@@ -858,11 +859,7 @@ export class HomeComponent {
       date: new Date(this.year, 0, 1),
       events,
       calendars,
-      onPickDay: (date) => {
-        // Close the review and pulse that day in the calendar
-        this.windowsService.backAllWindows();
-        this.jumpTo(date);
-      },
+      onPickDay: (date) => this.openDay(moment(date).toDate(), 'right', true),
     };
     this.windowsService.openWindow('year-review', parameters, 'right');
   }

@@ -12,7 +12,7 @@ export interface YearReviewParameters extends WindowParameters {
   /** The user's own events for the year (not holidays or other people's calendars) */
   events: Event[];
   calendars: CalendarInfo[];
-  /** Shows that day (YYYY-MM-DD) in the year view */
+  /** Opens that day's (YYYY-MM-DD) panel in the review's place */
   onPickDay: (date: string) => void;
 }
 

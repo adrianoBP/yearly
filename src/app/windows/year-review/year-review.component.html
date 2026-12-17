@@ -110,7 +110,9 @@
         <ol class="busiest">
           @for (day of stats.busiestDays; track day.date) {
             <li>
-              <span class="date">{{ dayLabel(day.date) }}</span>
+              <button type="button"
+                      class="date"
+                      (click)="pickDay(day.date)">{{ dayLabel(day.date) }}</button>
               <span class="titles">{{ day.titles.join(', ') }}</span>
               <span class="count">{{ day.count }}</span>
             </li>
