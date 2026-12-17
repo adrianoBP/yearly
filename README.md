@@ -74,7 +74,7 @@ Pin an event with 📌 (or a whole day from the day view), and a chip at the top
 
 ### Today badge
 
-When Yearly is installed as an app, its icon shows how many of today's events are still on or to come. It updates
+When Yearly is installed as an app, its icon shows how many of today's events (not tasks) are still on or to come. It updates
 while the app is open (every minute), and keeps its last count once it's closed.
 
 - **Computers:** Chrome or Edge.

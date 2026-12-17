@@ -371,7 +371,7 @@ export class HomeComponent {
     const now = moment();
     const tonight = now.clone().endOf('day');
     const left = events.filter(
-      (e) => e.id !== TEMP_EVENT_ID && e.eventType !== 'workingLocation' && e.endMoment.isAfter(now) && e.startMoment.isBefore(tonight)
+      (e) => e.id !== TEMP_EVENT_ID && e.eventType !== 'workingLocation' && !isTask(e) && e.endMoment.isAfter(now) && e.startMoment.isBefore(tonight)
     ).length;
     (left ? navigator.setAppBadge(left) : navigator.clearAppBadge()).catch(() => {});
   }
