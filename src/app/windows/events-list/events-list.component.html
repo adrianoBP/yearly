@@ -125,14 +125,15 @@
       @for (task of tasks; track task.event.id) {
         <div class="task-line"
              [class.done]="isDone(task)"
-             [style.--s]="task.at"></div>
+             [style.--s]="draggingTask === task ? task.at : (task.row ?? task.at)"></div>
         <div class="task"
              [class.done]="isDone(task)"
              [class.fits]="task.fits"
              [class.open]="openTask === task || flashedTask === task"
              [class.movable]="canMoveTask(task)"
              [class.dragging]="draggingTask === task"
-             [style.--s]="task.at"
+             [style.--s]="draggingTask === task ? task.at : (task.row ?? task.at)"
+             [style.--nth]="task.nth"
              (pointerdown)="taskDragStart($event, task)">
           <button class="tick"
                   role="checkbox"

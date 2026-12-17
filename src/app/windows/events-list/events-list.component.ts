@@ -44,6 +44,10 @@ interface Task {
   id: string | null;
   /** No event at its time, so its name shows beside the tick */
   fits?: boolean;
+  /** Its place in a row of tasks at the same time, drawn side by side so none covers another */
+  nth?: number;
+  /** The time its row is drawn at: the first task's, so the ticks line up */
+  row?: number;
 }
 
 /**
@@ -264,6 +268,16 @@ export class EventsListComponent implements OnInit, OnDestroy {
     // A name fits where no event is drawn within 10 minutes of the task
     for (const task of this.tasks)
       task.fits = !this.blocks.some((b) => task.at >= b.start - 10 && task.at <= Math.max(b.end, b.start + minLength) + 10);
+    // Tasks closer than a tick's height go side by side; only the last of a row keeps its name, which would cover the others
+    const tick = perMinute ? (1.3 * rem) / perMinute : 0;
+    let previous: Task | undefined;
+    for (const task of [...this.tasks].sort((a, b) => a.at - b.at)) {
+      const joins = previous && task.at - previous.row! <= tick;
+      task.nth = joins ? previous!.nth! + 1 : 0;
+      task.row = joins ? previous!.row : task.at;
+      if (task.nth) previous!.fits = false;
+      previous = task;
+    }
     // Runs from pointer listeners, the ResizeObserver and finished saves, which OnPush doesn't notice by itself
     this.cdr.markForCheck();
   }

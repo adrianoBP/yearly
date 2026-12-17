@@ -519,7 +519,7 @@
 
 .task {
   position: absolute;
-  left: 1.3rem;
+  left: calc(1.3rem + var(--nth, 0) * 1.35rem);
   top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
   display: flex;
   align-items: center;
@@ -532,6 +532,7 @@
   z-index: 7;
   transition:
     top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
     border-color 0.2s,
     box-shadow 0.2s,
     padding 0.25s var(--spring);
