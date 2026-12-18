@@ -36,7 +36,7 @@ export const appConfig: ApplicationConfig = {
     },
     {
       provide: 'mockData',
-      useValue: true,
+      useValue: false,
     },
     {
       // Yearly server at https://api.<your app's domain> (server/README.md); empty turns off the features that need it.
