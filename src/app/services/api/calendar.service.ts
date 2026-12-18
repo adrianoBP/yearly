@@ -6,8 +6,11 @@ import {
 } from '../google/calendar.service';
 import { MockCalendarService } from '../mock/calendar.service';
 import { Event } from '../../interfaces/event.interface';
-import { UtilService } from '../util.service';
+import { UtilService, isTask, isWritableCalendar } from '../util.service';
+import { CalendarSettings } from '../settings.service';
 import { UserService } from './user.service';
+
+const isDeclined = (event: GoogleCalendarEvent) => event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false;
 
 @Injectable()
 export class CalendarService {
@@ -80,6 +83,60 @@ export class CalendarService {
 
   async getEvents(start: Date, end: Date, calendarId: string): Promise<GoogleCalendarEvent[]> {
     return this.calendarAPIService.getEvents(start, end, calendarId);
+  }
+
+  /**
+   * Every allowed calendar's events in a date range, in parallel, filtered by its settings.
+   * cacheOnly: the service worker's copy from the last visit instead of the network (see getCachedEvents)
+   */
+  async getEventsIn(calendars: GoogleCalendar[], settings: CalendarSettings[], start: Date, end: Date, cacheOnly = false): Promise<Event[]> {
+    const perCalendar = await Promise.all(
+      calendars
+        .filter((calendar) => settings.find((cal) => cal.id === calendar.id)?.allowed ?? false)
+        .map((calendar) => this.getCalendarEvents(calendar, settings, start, end, cacheOnly))
+    );
+    return perCalendar.flat();
+  }
+
+  private async getCalendarEvents(
+    calendar: GoogleCalendar,
+    settings: CalendarSettings[],
+    start: Date,
+    end: Date,
+    cacheOnly: boolean
+  ): Promise<Event[]> {
+    try {
+      const calendarSettings = settings.find((cal) => cal.id === calendar.id);
+
+      // The colour palette is cached and shared, so it loads alongside the events
+      const [googleEvents, eventColours] = await Promise.all([
+        cacheOnly ? this.getCachedEvents(start, end, calendar.id) : this.getEvents(start, end, calendar.id),
+        cacheOnly ? this.getCachedEventColours() : this.getEventColours(),
+      ]);
+
+      return googleEvents
+        // remove recurring and declined events; tasks stay (recurring ones too), as they only show in the day panel
+        .filter(
+          (event) =>
+            (event.recurringEventId == null ||
+              isTask(event) ||
+              (calendarSettings?.allowRecurring && // Show recurring if enabled
+                (event.eventType != 'birthday' || calendarSettings?.allowBirthdays))) && // Show birthdays if enabled (birthdays are recurring)
+            (calendarSettings?.showDeclinedEvents || !isDeclined(event))
+        )
+        .map((event) =>
+          this.utilService.googleEventToEvent(
+            event,
+            (event.colorId && eventColours[event.colorId]) || calendar.backgroundColor,
+            calendar.id,
+            calendar.defaultReminders,
+            isWritableCalendar(calendar)
+          )
+        );
+    } catch (e) {
+      console.log(e);
+      return [];
+    }
   }
 
   async deleteEvents(events: Event[]): Promise<void> {

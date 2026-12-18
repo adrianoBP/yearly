@@ -6,7 +6,7 @@ import { IconComponent } from '../../shared/icon/icon.component';
 import { LONG_PRESS_MS, SwipeDirective } from '../../shared/swipe/swipe.directive';
 import { Day, Month } from '../../interfaces/month.interface';
 import { DayHover, MonthComponent } from './month/month.component';
-import { GoogleCalendarEvent, GoogleCalendar } from '../../services/google/calendar.service';
+import { GoogleCalendar } from '../../services/google/calendar.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import { CalendarService } from '../../services/api/calendar.service';
 import { Settings, SettingsService } from '../../services/settings.service';
@@ -314,10 +314,6 @@ export class HomeComponent {
     });
   }
 
-  isEventDeclined(event: GoogleCalendarEvent): boolean {
-    return event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false;
-  }
-
   private setEvents(events: Event[]) {
     this.events = events;
     // Keep local edits when coming back to this year
@@ -386,65 +382,10 @@ export class HomeComponent {
     this.setEvents(this.events.filter((event) => !eventsId.includes(event.id)));
   }
 
-  /** Fetches every enabled calendar's events for a year, in parallel */
+  /** Every enabled calendar's events for a year, with the calendar's filters */
   private fetchYear(year: number, cacheOnly = false): Promise<Event[]> {
-    return this.fetchRange(new Date(year, 0, 1), new Date(year, 11, 31, 23, 59, 59), cacheOnly);
-  }
-
-  /** Fetches every enabled calendar's events in a date range, in parallel, with the same filters as the calendar */
-  private async fetchRange(start: Date, end: Date, cacheOnly = false): Promise<Event[]> {
-    const perCalendar = await Promise.all(
-      this.calendars
-        .filter(
-          (calendar) =>
-            this.settings.calendars.find((cal) => cal.id === calendar.id)?.allowed ?? false
-        )
-        .map((calendar) => this.fetchCalendarEvents(calendar, start, end, cacheOnly))
-    );
-    return perCalendar.flat();
-  }
-
-  private async fetchCalendarEvents(
-    calendar: GoogleCalendar,
-    start: Date,
-    end: Date,
-    /** The service worker's copy from the last visit instead of the network (see CalendarService.getCachedEvents) */
-    cacheOnly = false
-  ): Promise<Event[]> {
-    try {
-      const calendarSettings = this.settings.calendars.find((cal) => cal.id === calendar.id);
-
-      // The colour palette is cached and shared, so it loads alongside the events
-      const [googleEvents, eventColours] = await Promise.all([
-        cacheOnly
-          ? this.calendarService.getCachedEvents(start, end, calendar.id)
-          : this.calendarService.getEvents(start, end, calendar.id),
-        cacheOnly ? this.calendarService.getCachedEventColours() : this.calendarService.getEventColours(),
-      ]);
-
-      return googleEvents
-        // remove recurring and declined events; tasks stay (recurring ones too), as they only show in the day panel
-        .filter(
-          (event) =>
-            (event.recurringEventId == null ||
-              isTask(event) ||
-              (calendarSettings?.allowRecurring && // Show recurring if enabled
-                (event.eventType != 'birthday' || calendarSettings?.allowBirthdays))) && // Show birthdays if enabled (birthdays are recurring)
-            (calendarSettings?.showDeclinedEvents || !this.isEventDeclined(event))
-        )
-        .map((event) =>
-          this.utilService.googleEventToEvent(
-            event,
-            (event.colorId && eventColours[event.colorId]) || calendar.backgroundColor,
-            calendar.id,
-            calendar.defaultReminders,
-            isWritableCalendar(calendar)
-          )
-        );
-    } catch (e) {
-      console.log(e);
-      return [];
-    }
+    const [start, end] = [new Date(year, 0, 1), new Date(year, 11, 31, 23, 59, 59)];
+    return this.calendarService.getEventsIn(this.calendars, this.settings.calendars, start, end, cacheOnly);
   }
 
   /** Shows the year from cache straight away, then refreshes it and prefetches its neighbours */
