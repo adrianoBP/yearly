@@ -12,6 +12,8 @@ import { WeatherService } from '../../services/weather.service';
 import { DatePickerComponent, toDateKey } from '../../shared/date-picker/date-picker.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { WindowParameters, WindowsService } from '../windows.service';
+import { PRIMARY, STYLES, STYLE_KEY, StyleId, addHillshade, byZoom, hovered, loadMapLibre, pinSize, scaled, styleFor } from './map-style';
+import { arc, pinLabel } from './map-geometry';
 
 export interface RouteMapParameters extends WindowParameters {
   /** Every event loaded so far; the window picks the ones in the chosen days */
@@ -57,83 +59,6 @@ async function fetchPath(url: string, read: (response: any) => Route | null): Pr
   return paths.get(url)!;
 }
 
-/** The map's looks, all free with no key; the service worker keeps the tiles that have been seen, for offline (ngsw-config.json) */
-const STYLES = [
-  { id: 'positron', label: 'Light' },
-  { id: 'liberty', label: 'Detailed' },
-  { id: 'bright', label: 'Bright' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'satellite', label: 'Satellite' },
-  { id: 'terrain', label: 'Terrain' },
-] as const;
-type StyleId = (typeof STYLES)[number]['id'];
-const STYLE_KEY = 'routeMapStyle';
-const OPENFREEMAP = 'https://tiles.openfreemap.org';
-
-/** Esri's World Imagery aerial photos, with their credit on the map */
-const SATELLITE: maplibre.StyleSpecification = {
-  version: 8,
-  // The pins' numbers are drawn in OpenFreeMap's fonts
-  glyphs: `${OPENFREEMAP}/fonts/{fontstack}/{range}.pbf`,
-  sources: {
-    satellite: {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    },
-  },
-  layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }],
-};
-
-/** OpenFreeMap's vector looks; Terrain is the detailed one with hills shaded on (addHillshade) */
-const styleFor = (id: StyleId) => (id === 'satellite' ? SATELLITE : `${OPENFREEMAP}/styles/${id === 'terrain' ? 'liberty' : id}`);
-
-/** Hills shaded from the open elevation tiles on AWS (Mapzen Terrarium), under the map's labels and roads */
-function addHillshade(map: maplibre.Map) {
-  map.addSource('elevation', {
-    type: 'raster-dem',
-    tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-    encoding: 'terrarium',
-    tileSize: 256,
-    maxzoom: 15,
-    attribution: 'Elevation © Mapzen and others',
-  });
-  // Over the land colours (woods, fields, water), under the first roads and buildings
-  const below = map.getStyle().layers.find((l) => /^(tunnel|road|bridge|building)/.test(l.id))?.id;
-  map.addLayer({ id: 'hills', type: 'hillshade', source: 'elevation', paint: { 'hillshade-exaggeration': 0.5 } }, below);
-}
-const PRIMARY = '#2563eb';
-/** Pins grow with the zoom, so a zoomed-out map isn't buried under them */
-const byZoom = (...stops: (number | maplibre.ExpressionSpecification)[]): maplibre.ExpressionSpecification => [
-  'interpolate',
-  ['linear'],
-  ['zoom'],
-  ...stops,
-];
-const hovered: maplibre.ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
-/** A pin holding several stops' numbers is drawn bigger, by its 'scale' */
-const scaled = (size: number | maplibre.ExpressionSpecification): maplibre.ExpressionSpecification => ['*', ['get', 'scale'], size];
-/** A pin's size at a zoom; the one under the pointer in the list a little bigger */
-const pinSize = (size: number) => scaled(['case', hovered, size * 1.35, size]);
-
-let library: Promise<typeof maplibre> | undefined;
-
-/** MapLibre and its stylesheet load with the first map, not with the calendar; both are served next to the app (angular.json assets) */
-function loadMapLibre() {
-  return (library ??= (async () => {
-    const css = document.createElement('link');
-    css.rel = 'stylesheet';
-    css.href = '/maplibre-gl.css';
-    const cssLoaded = new Promise((done) => (css.onload = css.onerror = done));
-    document.head.append(css);
-    const [lib] = await Promise.all([import('maplibre-gl'), cssLoaded]);
-    // The bundle can't find its worker from its own URL
-    lib.setWorkerUrl('/maplibre-gl-worker.mjs');
-    return lib;
-  })());
-}
 
 @Component({
   selector: 'app-route-map',
@@ -691,31 +616,6 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 }
 
 /** Puts a popover menu under the button that opens it (above when there's no room), lined up with its left or right edge; the button's popovertarget then shows it */
-/** Pin numbers as one label: "2·5", with three or more in a row as "1–3" */
-export function pinLabel(ns: number[]) {
-  const runs: number[][] = [];
-  for (const n of ns) {
-    const run = runs.at(-1);
-    if (run && n === run.at(-1)! + 1) run.push(n);
-    else runs.push([n]);
-  }
-  return runs.map((r) => (r.length > 2 ? `${r[0]}–${r.at(-1)}` : r.join('·'))).join('·');
-}
-
-/**
- * A curve from a to b bowed to the right of the way by `bend` × its length, so a leg back the other way bows to the
- * other side. shortcut: bends in plain lon/lat, so it squashes a little far from the equator; fine for an arc's look.
- */
-export function arc(a: LonLat, b: LonLat, bend: number, steps = 16): LonLat[] {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-  const control: LonLat = [(a[0] + b[0]) / 2 + dy * bend, (a[1] + b[1]) / 2 - dx * bend];
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const t = i / steps;
-    const [u, v, w] = [(1 - t) ** 2, 2 * (1 - t) * t, t ** 2];
-    return [u * a[0] + v * control[0] + w * b[0], u * a[1] + v * control[1] + w * b[1]] as LonLat;
-  });
-}
-
 function placeMenu(menu: HTMLElement, event: MouseEvent, align: 'left' | 'right') {
   const button = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const below = button.bottom + 4 + 190 < window.innerHeight;

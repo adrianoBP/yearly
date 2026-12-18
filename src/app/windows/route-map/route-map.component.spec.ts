@@ -1,4 +1,4 @@
-import { arc, pinLabel } from './route-map.component';
+import { arc, pinLabel } from './map-geometry';
 
 describe('pinLabel', () => {
   it('lists a shared pin\'s numbers, with three or more in a row as a range', () => {
