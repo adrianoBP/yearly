@@ -16,6 +16,8 @@
     <div class="card-header">
       <h2>Calendars</h2>
       <div class="legend muted">
+        <span><svg [appIcon]="yearIcon"
+               size="0.875em" /> Year view</span>
         <span><svg [appIcon]="declineEventIcon"
                size="0.875em" /> Declined</span>
         <span><svg [appIcon]="infinityIcon"
@@ -42,6 +44,17 @@
                  [for]="'calendar-' + calendar.id">{{ calendarService.getCalendarName(calendar) }}</label>
 
           <div class="chips">
+            <label class="chip"
+                   title="Show in the year view (off: only in the day view)">
+              <input type="checkbox"
+                     class="visually-hidden"
+                     aria-label="Show in the year view"
+                     [checked]="!calendarSettings?.hideInYear"
+                     [disabled]="!calendarSettings?.allowed"
+                     (change)="toggleSetting(calendar.id, 'year')">
+              <svg [appIcon]="yearIcon"
+                   size="0.875em" />
+            </label>
             <label class="chip"
                    title="Show declined events">
               <input type="checkbox"

@@ -263,18 +263,7 @@ input[type='checkbox'].switch::before {
   background: #fff;
   border-radius: 50%;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
-  transition:
-    transform 0.3s var(--spring),
-    width 0.15s;
-}
-
-/* The knob stretches while pressed, like iOS */
-input[type='checkbox'].switch:active:not(:disabled)::before {
-  width: calc(1.25rem + 2px);
-}
-
-input[type='checkbox'].switch:checked:active:not(:disabled)::before {
-  transform: translateX(calc(1rem - 6px));
+  transition: transform 0.2s ease;
 }
 
 input[type='checkbox'].switch:checked {

@@ -30,7 +30,7 @@ const STATUS_LABELS: Record<Exclude<FeatureStatus, 'needs-key'>, string> = {
   basic: 'Basic',
 };
 
-type toggleSettingType = 'allowed' | 'recurring' | 'birthdays' | 'declined-events' | 'notify';
+type toggleSettingType = 'allowed' | 'recurring' | 'birthdays' | 'declined-events' | 'notify' | 'year';
 
 @Component({
   selector: 'app-settings',
@@ -173,6 +173,7 @@ export class SettingsComponent {
   infinityIcon = lucide.Infinity;
   cakeIcon = lucide.Cake;
   bellIcon = lucide.Bell;
+  yearIcon = lucide.LayoutGrid;
   backIcon = lucide.ArrowLeft;
   externalIcon = lucide.ExternalLink;
 
@@ -228,6 +229,9 @@ export class SettingsComponent {
         break;
       case 'notify':
         calendar.notify = !(calendar.notify ?? true);
+        break;
+      case 'year':
+        calendar.hideInYear = !calendar.hideInYear;
         break;
     }
 

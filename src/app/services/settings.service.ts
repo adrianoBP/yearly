@@ -6,6 +6,8 @@ export interface CalendarSettings {
   allowRecurring: boolean;
   allowBirthdays: boolean;
   showDeclinedEvents: boolean;
+  /** Kept out of the year view, still in the day panel; missing means shown */
+  hideInYear?: boolean;
   /** Notifications for this calendar's events; missing means on */
   notify?: boolean;
 }

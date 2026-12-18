@@ -551,11 +551,6 @@
   cursor: grab;
 }
 
-/* Touch: once opened, a swipe on it drags it rather than scrolling the panel */
-.task.movable.open {
-  touch-action: none;
-}
-
 /* Follows the pointer straight away, with its name and time showing */
 .task.dragging,
 .task-line:has(+ .task.dragging) {

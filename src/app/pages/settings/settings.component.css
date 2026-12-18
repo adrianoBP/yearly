@@ -48,7 +48,8 @@ h2 {
 
 .legend {
   display: flex;
-  gap: 0.9rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
   font-size: 0.78rem;
 }
 
@@ -237,6 +238,18 @@ progress {
 
 /* On phones the status badge goes under the text, the switch stays beside it */
 @media (max-width: 36rem) {
+  /* The chips go under the calendar's name, so the name isn't cut short */
+  .calendars li {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: 0.5rem;
+  }
+
+  .calendars .chips {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
   .features li {
     flex-wrap: wrap;
     row-gap: 0;

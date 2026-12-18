@@ -245,6 +245,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
       el.addEventListener('touchmove', this.onTouchMove, { passive: false });
       el.addEventListener('touchend', this.onTouchEnd, { passive: true });
       el.addEventListener('touchcancel', this.onTouchEnd, { passive: true });
+      document.addEventListener('pointerdown', this.closeTask, true);
+      document.addEventListener('click', this.closeTask, true);
     });
     // Phones: the column may be taller than the panel, so start where the day is happening
     setTimeout(() => this.host.nativeElement.querySelector('.now, .block')?.scrollIntoView({ block: 'center' }));
@@ -256,7 +258,20 @@ export class EventsListComponent implements OnInit, OnDestroy {
     this.resize.disconnect();
     clearInterval(this.clock);
     clearTimeout(this.messageTimer);
+    document.removeEventListener('pointerdown', this.closeTask, true);
+    document.removeEventListener('click', this.closeTask, true);
   }
+
+  /** While a task is open, a press anywhere else only closes it: nothing under it opens, ticks or starts */
+  private closeTask = (e: PointerEvent) => {
+    if (!this.openTask || (e.target as Element).closest?.('.task.open')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    // Closed on the click, so the click that follows the press is swallowed too
+    if (e.type !== 'click') return;
+    this.openTask = null;
+    this.ngZone.run(() => this.cdr.markForCheck());
+  };
 
   private get dayStart(): Moment {
     return moment(this.parameters.date).startOf('day');
@@ -833,13 +848,13 @@ export class EventsListComponent implements OnInit, OnDestroy {
     const column = down.currentTarget as HTMLElement;
     // Touch: the click decides, but whether it only lets go of something is known now (leaveTitle closes it next)
     if (down.pointerType === 'touch') {
-      this.letGo = !!(this.selected || this.editing || this.openTask);
+      this.letGo = !!(this.selected || this.editing);
       if (!this.letGo) this.onHold(down, column, () => this.draw(down, column, true));
       return;
     }
     this.pressed = true;
-    // The first click away from a selected event or an open task only lets go of it (and saves a title being typed)
-    if (this.selected || this.editing || this.openTask) {
+    // The first click away from a selected event only lets go of it (and saves a title being typed)
+    if (this.selected || this.editing) {
       this.selected = this.openTask = null;
       return;
     }
@@ -898,7 +913,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       return;
     }
     if (click.target !== click.currentTarget) return;
-    if (this.letGo || this.selected || this.editing || this.openTask) {
+    if (this.letGo || this.selected || this.editing) {
       this.letGo = false;
       this.selected = this.openTask = null;
       return;
@@ -1139,12 +1154,20 @@ export class EventsListComponent implements OnInit, OnDestroy {
     return canWrite !== false && !!(creator?.self || organizer?.self || creator?.email === this.userService.emailAddress);
   }
 
-  /** Dragging a task's tick up or down moves it, in SNAP steps; a press without moving is still a click */
+  /**
+   * Dragging a task's tick up or down moves it, in SNAP steps; a press without moving is still a click.
+   * Touch: a long press lifts it, like an event, so a swipe over the gutter still scrolls the panel.
+   */
   taskDragStart(down: PointerEvent, task: Task) {
     if (down.button !== 0 || !this.canMoveTask(task)) return;
-    // Touch: only once opened, so swiping over the gutter still scrolls the panel
-    if (down.pointerType === 'touch' && this.openTask !== task) return;
-    if (down.pointerType !== 'touch') down.preventDefault();
+    const el = down.currentTarget as HTMLElement;
+    if (down.pointerType === 'touch') return this.onHold(down, el, () => this.dragTask(down, task, el, true));
+    down.preventDefault();
+    this.dragTask(down, task, el);
+  }
+
+  /** lifted: by a long press, which the browser had already taken as the start of a scroll, so it's held back here */
+  private dragTask(down: PointerEvent, task: Task, el: HTMLElement, lifted = false) {
     const column = this.host.nativeElement.querySelector('.lanes') as HTMLElement;
     const [from, to] = this.shown;
     const perMinute = column.getBoundingClientRect().height / (to - from);
@@ -1161,16 +1184,21 @@ export class EventsListComponent implements OnInit, OnDestroy {
       task.at = Math.min(to, Math.max(from, at0 + delta));
       this.cdr.markForCheck();
     };
+    // Not a scroll (nor a day swipe: SwipeDirective skips a touch something prevented)
+    const hold = (e: TouchEvent) => e.preventDefault();
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
+      el.removeEventListener('touchmove', hold);
       this.draggingTask = null;
       this.cdr.markForCheck();
-      if (!moved) return;
+      if (!moved && !lifted) return;
       // The click that ends the drag may land on the row rather than the tick: only skip it if it comes straight away
+      // (a phone's, after a long press, can come a little later)
       this.dragged = true;
-      setTimeout(() => (this.dragged = false));
+      setTimeout(() => (this.dragged = false), lifted ? 400 : 0);
+      if (!moved) return;
       this.openTask = null;
       if (task.at === at0) return this.layout();
       this.saveTaskTime(task, at0);
@@ -1178,6 +1206,9 @@ export class EventsListComponent implements OnInit, OnDestroy {
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
     target.addEventListener('pointercancel', up);
+    if (!lifted) return;
+    this.draggingTask = task; // Shows it lifted, name and time, before it moves
+    el.addEventListener('touchmove', hold, { passive: false });
   }
 
   // shortcut: moves the task's calendar copy; whether Google Tasks takes the new time from it isn't documented

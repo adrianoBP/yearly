@@ -322,7 +322,9 @@ export class HomeComponent {
     this.events = events;
     // Keep local edits when coming back to this year
     this.yearCache.set(this.year, events);
-    this.eventsByDay = bucketEventsByDay(events.filter((e) => !isTask(e)), this.year);
+    // Tasks and calendars kept out of the year view still show in the day panel
+    const hidden = new Set(this.settings.calendars.filter((c) => c.hideInYear).map((c) => c.id));
+    this.eventsByDay = bucketEventsByDay(events.filter((e) => !isTask(e) && !hidden.has(e.calendarId)), this.year);
     this.allEventsByDay = bucketEventsByDay(events, this.year);
     if (!this.drag) this.countdowns.refresh(events);
     this.updateBadge();
