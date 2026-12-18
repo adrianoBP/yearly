@@ -1,0 +1,163 @@
+/* -- Tasks: a tick in the gutter and a dashed line behind the events -- */
+.task-line {
+  position: absolute;
+  left: var(--gutter);
+  right: 0;
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  border-top: 1px dashed var(--text-faint);
+  z-index: 1;
+  pointer-events: none;
+  transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s, border-color 0.2s;
+}
+
+.task-line.done {
+  opacity: 0.35;
+}
+
+.task {
+  position: absolute;
+  /* At the gutter's right, so it moves over when the weather widens the gutter */
+  left: calc(var(--gutter) - 1.45rem + var(--nth, 0) * 1.35rem);
+  top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
+  display: flex;
+  align-items: center;
+  height: 1.25rem;
+  padding: 0 0.15rem;
+  transform: translateY(-50%);
+  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  z-index: 7;
+  transition:
+    top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.2s,
+    box-shadow 0.2s,
+    padding 0.25s var(--spring);
+}
+
+.task-line:has(+ .task:is(.open, .dragging)) {
+  border-color: var(--text-muted);
+}
+
+/* Your own tasks can be dragged to another time */
+.task.movable {
+  cursor: grab;
+}
+
+/* Follows the pointer straight away, with its name and time showing */
+.task.dragging,
+.task-line:has(+ .task.dragging) {
+  transition: none;
+}
+
+.task.dragging {
+  padding-right: 0.55rem;
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+  cursor: grabbing;
+  z-index: 8;
+}
+
+.task.fits {
+  padding-right: 0.4rem;
+}
+
+/* Opened over the events: on its own chip, the box ringed to say the next click ticks */
+.task.open:not(.fits) {
+  padding-right: 0.55rem;
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+  z-index: 8;
+}
+
+.task.open:not(.fits) .tick {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  transform: scale(1.1);
+}
+
+.tick {
+  display: grid;
+  place-items: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+  color: #fff;
+  background: var(--surface);
+  border: 1.5px solid var(--text-muted);
+  border-radius: 5px;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s var(--spring);
+}
+
+.tick:hover:not(:disabled) {
+  transform: scale(1.15);
+}
+
+.tick:disabled {
+  border-style: dashed;
+  cursor: default;
+}
+
+.tick svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  transition: stroke-dashoffset 0.3s ease 0.05s;
+}
+
+/* Ticked: the box fills and the tick draws itself */
+.done .tick {
+  background: var(--primary);
+  border-color: var(--primary);
+  animation: tick-pop 0.35s var(--spring);
+}
+
+.done .tick svg {
+  stroke-dashoffset: 0;
+}
+
+@keyframes tick-pop {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+.label {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  opacity: 0;
+  transition:
+    max-width 0.3s var(--spring),
+    opacity 0.2s,
+    margin 0.3s;
+}
+
+.label .at {
+  margin-right: 0.35rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.task:is(.fits, .open, .dragging) .label {
+  max-width: 14rem;
+  margin-left: 0.4rem;
+  opacity: 1;
+}
+
+.done .label {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}

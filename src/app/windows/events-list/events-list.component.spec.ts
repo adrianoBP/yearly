@@ -1,4 +1,5 @@
-import { layoutLanes, retry, visibleRange } from './events-list.component';
+import { layoutLanes, visibleRange } from './day-layout';
+import { retry } from './undo-stack';
 
 describe('layoutLanes', () => {
   const block = (start: number, end: number) => ({ start, end, lane: 0, lanes: 1 });

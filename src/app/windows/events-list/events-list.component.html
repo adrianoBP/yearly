@@ -291,7 +291,7 @@
 
 <!-- A pill in the bottom corner, over the day so nothing moves: a message for a moment, Undo while there's one -->
 <div class="corner"
-     [class.on]="message || undos.length"
+     [class.on]="message || undo.steps.length"
      [class.low]="shown[1] === 1440">
   <span class="msg"
         role="status"
@@ -310,10 +310,10 @@
       }
     }
   </span>
-  @if (undos.length) {
+  @if (undo.steps.length) {
     <button class="undo"
-            [title]="'Undo: ' + undos[undos.length - 1].text + ' (Ctrl+Z)'"
-            (click)="runUndo()">
+            [title]="'Undo: ' + undo.steps[undo.steps.length - 1].text + ' (Ctrl+Z)'"
+            (click)="undo.undo()">
       <svg [appIcon]="undoIcon"
            size="1em" />
       Undo

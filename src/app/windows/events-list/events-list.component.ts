@@ -15,7 +15,10 @@ import { UserService } from '../../services/api/user.service';
 import { DayTask, GoogleTasksService, NEEDS_TASKS_ACCESS, taskLinkId } from '../../services/google/tasks.service';
 import { WeatherService } from '../../services/weather.service';
 import { SettingsService } from '../../services/settings.service';
-import { DayWeather, HourWeather, RAIN_SHOWN, Sky, hourSky, placesByHour, rainRuns } from '../../features/weather';
+import { DayWeather, HourWeather, RAIN_SHOWN, placesByHour, rainRuns } from '../../features/weather';
+import { layoutLanes, visibleRange } from './day-layout';
+import { HOURLY_WEATHER_REM, WEATHER_KEY, rainGradient, skyLook } from './day-weather';
+import { UndoStack } from './undo-stack';
 
 export interface EventsListParameters extends WindowParameters {
   events: Event[];
@@ -53,57 +56,6 @@ interface Task {
   row?: number;
 }
 
-/**
- * Overlapping events share the width side by side: sets each one's lane and how many lanes its cluster has.
- * minLength: the minutes an event takes up on screen at the least, so a short event drawn taller
- * than its time moves beside the next one rather than over it.
- */
-export function layoutLanes(blocks: { start: number; end: number; lane: number; lanes: number }[], minLength = 0) {
-  const drawnEnd = (block: { start: number; end: number }) => Math.max(block.end, block.start + minLength);
-  const sorted = [...blocks].sort((a, b) => a.start - b.start || b.end - a.end);
-  let group: typeof blocks = [];
-  let groupEnd = -1;
-  const place = () => {
-    const laneEnds: number[] = [];
-    for (const block of group) {
-      let lane = laneEnds.findIndex((end) => end <= block.start);
-      if (lane < 0) lane = laneEnds.push(0) - 1;
-      laneEnds[lane] = drawnEnd(block);
-      block.lane = lane;
-    }
-    for (const block of group) block.lanes = laneEnds.length;
-    group = [];
-  };
-  for (const block of sorted) {
-    if (block.start >= groupEnd && group.length) place();
-    group.push(block);
-    groupEnd = Math.max(groupEnd, drawnEnd(block));
-  }
-  place();
-}
-
-/** Hours shown unless an event falls outside them, in minutes */
-export function visibleRange(times: { start: number; end: number }[], from = 6 * 60, to = 22 * 60): [number, number] {
-  for (const { start, end } of times) {
-    from = Math.min(from, Math.floor(start / 60) * 60);
-    to = Math.max(to, Math.ceil(end / 60) * 60);
-  }
-  return [from, to];
-}
-
-/** Tries a save up to three times, waiting a little longer each time, so a blip on mobile data doesn't lose a change */
-export async function retry<T>(save: () => Promise<T>, tries = 3, wait = 600): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await save();
-    } catch (e) {
-      // Missing Tasks access won't fix itself
-      if (attempt >= tries || e === NEEDS_TASKS_ACCESS) throw e;
-      await new Promise((r) => setTimeout(r, wait * attempt));
-    }
-  }
-}
-
 const DAY = 24 * 60;
 /** Smallest event height, one line of small text: keep in step with .block's min height in the CSS (rem) */
 const MIN_BLOCK_REM = 0.85;
@@ -111,26 +63,6 @@ const MIN_BLOCK_REM = 0.85;
 const SNAP = 15;
 /** Zooming in stops when an hour is this tall (rem) */
 const MAX_HOUR_REM = 10;
-
-/** 'hidden' once the weather beside the hours is turned off on this device */
-const WEATHER_KEY = 'dayWeather';
-/** Every hour gets its weather once an hour is this tall (rem), else only the labelled ones */
-const HOURLY_WEATHER_REM = 2;
-/** Each sky's name, its icon by day and by night, and their colours (CSS classes) */
-const SKY: Record<Sky, [string, lucide.IconNode, lucide.IconNode, string, string]> = {
-  clear: ['Clear', lucide.Sun, lucide.Moon, 'sun', 'moon'],
-  partly: ['Partly cloudy', lucide.CloudSun, lucide.CloudMoon, 'sun', 'moon'],
-  cloudy: ['Cloudy', lucide.Cloud, lucide.Cloud, 'cloud', 'cloud'],
-  fog: ['Fog', lucide.CloudFog, lucide.CloudFog, 'cloud', 'cloud'],
-  drizzle: ['Drizzle', lucide.CloudDrizzle, lucide.CloudDrizzle, 'wet', 'wet'],
-  // Two colours: a yellow sun (or the moon's) over a blue rain cloud
-  showers: ['Showers', lucide.CloudSunRain, lucide.CloudMoonRain, 'shower', 'shower-night'],
-  rain: ['Rain', lucide.CloudRain, lucide.CloudRain, 'wet', 'wet'],
-  heavy: ['Heavy rain', lucide.CloudRainWind, lucide.CloudRainWind, 'wet', 'wet'],
-  freezing: ['Freezing rain', lucide.CloudRain, lucide.CloudRain, 'wet', 'wet'],
-  snow: ['Snow', lucide.CloudSnow, lucide.CloudSnow, 'snow', 'snow'],
-  storm: ['Thunderstorms', lucide.CloudLightning, lucide.CloudLightning, 'storm', 'storm'],
-};
 
 /** Two touches: how far apart they are, and the height halfway between them */
 const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -140,7 +72,7 @@ const middle = (t: TouchList) => (t[0].clientY + t[1].clientY) / 2;
   selector: 'app-events-list',
   imports: [IconComponent, SwipeDirective],
   templateUrl: './events-list.component.html',
-  styleUrl: './events-list.component.css',
+  styleUrls: ['./events-list.component.css', './day-tasks.css', './day-weather.css'],
 })
 export class EventsListComponent implements OnInit, OnDestroy {
   closeIcon = lucide.X;
@@ -392,12 +324,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Stronger blue the likelier the rain, hour by hour down the bar */
   rainFill(run: { start: number; end: number }): string {
-    const hours = this.weather.slice(run.start / 60, run.end / 60);
-    const blue = (i: number) => `rgb(59 130 246 / ${(hours[i]?.rain ?? 0) / 100})`;
-    const stops = hours.map((_, i) => `${blue(i)} ${(((i + 0.5) / hours.length) * 100).toFixed(1)}%`);
-    return `linear-gradient(${blue(0)} 0%, ${stops.join(', ')}, ${blue(hours.length - 1)} 100%)`;
+    return rainGradient(this.weather, run);
   }
 
   hasWeather(): boolean {
@@ -411,12 +339,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
   }
 
   /** Its icon (a moon in the dark), colour and name */
-  sky(hour: HourWeather, h: number): { icon: lucide.IconNode; tone: string; label: string } {
-    const [label, day, night, dayTone, nightTone] = SKY[hourSky(hour)];
-    const [rise, set] = [this.sunTimes.find((s) => s.rise)?.at ?? 0, this.sunTimes.find((s) => !s.rise)?.at ?? DAY];
-    const mid = h * 60 + 30;
-    const dark = mid < rise || mid > set;
-    return dark ? { icon: night, tone: nightTone, label } : { icon: day, tone: dayTone, label };
+  sky(hour: HourWeather, h: number) {
+    return skyLook(hour, h, this.sunTimes);
   }
 
   toggleWeather() {
@@ -568,55 +492,11 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   // ---- Undo ----
 
-  /**
-   * Every change made since the panel opened, newest last; each puts its change back on screen at once (before its
-   * first await), then in Google. Undo takes them off one at a time.
-   */
-  undos: { text: string; run: () => Promise<unknown> }[] = [];
-  /** Saves run one after another, so an undo never lands in Google before the change it undoes */
-  private saving: Promise<unknown> = Promise.resolve();
-
-  /** Says what changed and adds it to the header's Undo (and Ctrl+Z) */
-  private saved(text: string, run: () => Promise<unknown>) {
-    this.undos.push({ text, run });
-    this.say(text, undefined, true);
-  }
-
-  async runUndo() {
-    const undo = this.undos.pop();
-    if (!undo) return;
-    const saved = undo.run();
-    // Named, as the change may be on another day than the one shown
-    this.say(`Undone: ${undo.text}`, undefined, true);
-    try {
-      await saved;
-    } catch (e) {
-      this.failed(e, "Couldn't undo it in Google.");
-    }
-  }
-
-  /** Saves in the background, after the saves before it; if it still fails after retrying, puts the screen back */
-  private sync<T>(save: () => Promise<T>, putBack: () => void): Promise<T> {
-    const run = this.saving
-      .catch(() => {})
-      .then(() => retry(save))
-      .catch((e) => {
-        putBack();
-        throw e;
-      });
-    this.saving = run;
-    return run;
-  }
-
-  /** A change shown at once and saved in the background, with Undo; save sends whatever is on screen when it runs */
-  private change(text: string, apply: () => void, revert: () => void, save: () => Promise<unknown>, error: string) {
-    apply();
-    this.sync(save, revert).catch((e) => this.failed(e, error));
-    this.saved(text, async () => {
-      revert();
-      await this.sync(save, apply);
-    });
-  }
+  /** Every change made since the panel opened, for the header's Undo (and Ctrl+Z) */
+  undo = new UndoStack(
+    (text) => this.say(text, undefined, true),
+    (e, error) => this.failed(e, error)
+  );
 
   private failed(e: unknown, error: string) {
     console.error(e);
@@ -631,12 +511,12 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   undoKey(e: KeyboardEvent) {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || !this.undos.length) return;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || !this.undo.steps.length) return;
     // Not while typing (the box has its own undo), nor under the editor opened over this panel
     if ((e.target as Element)?.closest?.('input, textarea, [contenteditable]')) return;
     if (this.windowsService.getOpenedWindow()?.parameters !== this.parameters) return;
     e.preventDefault();
-    this.runUndo();
+    this.undo.undo();
   }
 
   // ---- Dragging (move and resize) ----
@@ -748,7 +628,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       return;
     }
     const text = block.start === start0 ? `Now ends at ${this.time(block.end)}` : `Moved to ${this.range(block)}`;
-    this.change(text, () => set(after), () => set(before), this.saveEvent(event), "Couldn't move it in Google Calendar.");
+    this.undo.change(text, () => set(after), () => set(before), this.saveEvent(event), "Couldn't move it in Google Calendar.");
   }
 
   // ---- Selecting and renaming ----
@@ -809,7 +689,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     if (!title || title === block.event.title) return;
     const { event } = block;
     const before = event.title;
-    this.change(
+    this.undo.change(
       'Renamed',
       () => (event.title = title),
       () => (event.title = before),
@@ -965,7 +845,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     let undone = false;
     /** What's on screen once made: later steps change this object (an undone delete gives it a new id) */
     let shown: Event | undefined;
-    const made = this.sync(() => this.calendarService.createEvent(block.event), () => {});
+    const made = this.undo.sync(() => this.calendarService.createEvent(block.event), () => {});
     made.then(
       (created) => !undone && (shown = this.addCreated(block, created)),
       (e) => {
@@ -975,13 +855,13 @@ export class EventsListComponent implements OnInit, OnDestroy {
         this.startEdit(block);
       }
     );
-    this.saved('Event created', async () => {
+    this.undo.saved('Event created', async () => {
       undone = true;
       this.removeDraft(block);
       const created = shown ?? (await made.catch(() => null));
       if (!created) return;
       this.forget(created);
-      await this.sync(
+      await this.undo.sync(
         () => this.calendarService.deleteEvents([created]),
         () => this.show(this.eventToDisplayEvent(created))
       );
@@ -1077,16 +957,16 @@ export class EventsListComponent implements OnInit, OnDestroy {
   deleteEvent(event: EventDisplayDetails) {
     this.selected = null;
     this.forget(event);
-    const gone = this.sync(() => this.calendarService.deleteEvents([event]), () => this.show(event)).then(
+    const gone = this.undo.sync(() => this.calendarService.deleteEvents([event]), () => this.show(event)).then(
       () => (this.countdowns.unpin(event.id), true),
       (e) => (this.failed(e, "Couldn't delete it from Google Calendar."), false)
     );
     // shortcut: undo makes a new event from the deleted one's title, times, place, notes and reminders; guests and
     // repeats aren't brought back (Google's trash can't be reached through the API). Restore from Google if that matters.
-    this.saved('Event deleted', async () => {
+    this.undo.saved('Event deleted', async () => {
       this.show(event);
       if (!(await gone)) return; // Never left Google
-      const again = await this.sync(() => this.calendarService.createEvent(event), () => this.forget(event));
+      const again = await this.undo.sync(() => this.calendarService.createEvent(event), () => this.forget(event));
       const old = { ...event };
       // The same object takes the copy's new id, so older undo steps that hold it change the copy
       Object.assign(event, this.eventToDisplayEvent({ ...again, colour: again.colour || event.colour }));
@@ -1222,7 +1102,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.rebuild();
     };
     task.at = at0; // set() rebuilds the tasks from the event's times
-    this.change(
+    this.undo.change(
       `Task moved to ${this.time(after[0].diff(this.dayStart, 'minutes'))}`,
       () => set(after),
       () => set(before),
@@ -1244,7 +1124,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       }, 1300);
     }
     const date = this.parameters.date;
-    this.change(
+    this.undo.change(
       done ? 'Task done' : 'Task not done',
       () => this.taskDone.set(id, done),
       () => this.taskDone.set(id, !done),
