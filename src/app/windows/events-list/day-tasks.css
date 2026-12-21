@@ -133,10 +133,13 @@
   }
 }
 
+/* A button: a click on the name opens the task's sheet */
 .label {
   max-width: 0;
+  padding: 0;
   overflow: hidden;
   white-space: nowrap;
+  text-align: left;
   font-size: 0.75rem;
   opacity: 0;
   transition:
@@ -155,6 +158,10 @@
   max-width: 14rem;
   margin-left: 0.4rem;
   opacity: 1;
+}
+
+.label:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 .done .label {

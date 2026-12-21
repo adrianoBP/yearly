@@ -6,8 +6,9 @@ import { EditEventParameters } from './event-edit/event-edit.component';
 import { LeavePlannerParameters } from './leave-planner/leave-planner.component';
 import { YearReviewParameters } from './year-review/year-review.component';
 import { RouteMapParameters } from './route-map/route-map.component';
+import { TaskParameters } from './task/task.component';
 
-type WindowType = 'list-events' | 'edit-event' | 'leave-planner' | 'year-review' | 'route-map';
+type WindowType = 'list-events' | 'edit-event' | 'leave-planner' | 'year-review' | 'route-map' | 'task';
 
 export interface WindowParameters {
   date: Date;
@@ -18,7 +19,8 @@ export type WindowParametersType =
   | EditEventParameters
   | LeavePlannerParameters
   | YearReviewParameters
-  | RouteMapParameters;
+  | RouteMapParameters
+  | TaskParameters;
 
 interface Window {
   type: WindowType;

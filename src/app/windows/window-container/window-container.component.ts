@@ -6,10 +6,11 @@ import { SettingsService } from '../../services/settings.service';
 import { LeavePlannerComponent } from '../leave-planner/leave-planner.component';
 import { YearReviewComponent } from '../year-review/year-review.component';
 import { RouteMapComponent } from '../route-map/route-map.component';
+import { TaskComponent } from '../task/task.component';
 
 @Component({
   selector: 'app-window-container',
-  imports: [EventsListComponent, EventEditComponent, LeavePlannerComponent, YearReviewComponent, RouteMapComponent],
+  imports: [EventsListComponent, EventEditComponent, LeavePlannerComponent, YearReviewComponent, RouteMapComponent, TaskComponent],
   templateUrl: './window-container.component.html',
   styleUrl: './window-container.component.css',
 })

@@ -25,6 +25,7 @@ interface FoundTask extends DayTask {
   taskId: string;
   /** YYYY-MM-DD */
   due: string;
+  deleted?: boolean;
 }
 
 /** Google's answer when the sign-in predates the Tasks permission */
@@ -34,8 +35,13 @@ export const NEEDS_TASKS_ACCESS = 'needs-tasks-access';
 export const taskLinkId = (event: Event) => event.description?.match(/tasks\.google\.com\/task\/([\w-]+)/)?.[1] ?? null;
 
 /**
- * Reads and ticks Google Tasks. Google copies only timed, one-off tasks into the calendar; tasks without a time and
- * repeating ones are only here. A calendar copy's real task is found by its web link among the day's tasks.
+ * Reads, ticks and deletes Google Tasks. Google copies only timed, one-off tasks into the calendar; tasks without a time
+ * and repeating ones are only here. A calendar copy's real task is found by its web link among the day's tasks.
+ *
+ * shortcut: no editing yet, as the Tasks API can't read or write a task's time, only its date. Google's request for it
+ * is https://issuetracker.google.com/issues/166896024. Once it can, add a setTime here (due with a time, and a
+ * 30-minute default length if Google adds lengths) and turn the task sheet (windows/task) into an editor of title,
+ * notes, day and time. Title and notes could be patched already (the plain `title` and `notes` fields) if wanted sooner.
  */
 @Injectable({ providedIn: 'root' })
 export class GoogleTasksService {
@@ -54,7 +60,7 @@ export class GoogleTasksService {
   async day(date: Date): Promise<DayTask[]> {
     const day = moment(date).format('YYYY-MM-DD');
     if (!this.utilService.mockData && !this.loaded.has(day)) await this.load(day);
-    return [...this.found.values()].filter((task) => task.due === day);
+    return [...this.found.values()].filter((task) => task.due === day && !task.deleted);
   }
 
   /** Whether a task is done, once its day has been loaded */
@@ -63,17 +69,31 @@ export class GoogleTasksService {
   }
 
   async setDone(id: string, date: Date, done: boolean): Promise<void> {
+    // completed: null clears Google's completion date when un-ticking
+    const task = await this.patch(id, date, done ? { status: 'completed' } : { status: 'needsAction', completed: null });
+    task.done = done;
+  }
+
+  /**
+   * Sets Google's deleted flag rather than calling tasks.delete (which sets the same flag), so undoing can clear it and
+   * bring back the same task, its time included; a new copy couldn't have one, as the API can't set times
+   */
+  async setDeleted(id: string, date: Date, deleted: boolean): Promise<void> {
+    const task = await this.patch(id, date, { deleted });
+    task.deleted = deleted;
+  }
+
+  /** Mock mode keeps the change here only */
+  private async patch(id: string, date: Date, body: object): Promise<FoundTask> {
     if (this.utilService.mockData) {
-      this.found.set(id, { id, title: '', due: '', listId: '', taskId: id, done });
-      return;
+      if (!this.found.has(id)) this.found.set(id, { id, title: '', due: '', listId: '', taskId: id, done: false });
+      return this.found.get(id)!;
     }
     if (!this.found.has(id)) await this.load(moment(date).format('YYYY-MM-DD'));
     const task = this.found.get(id);
     if (!task) throw "Couldn't find this task in Google Tasks";
-    // completed: null clears Google's completion date when un-ticking
-    const body = done ? { status: 'completed' } : { status: 'needsAction', completed: null };
     await this.request(`${this.baseUrl}/lists/${encodeURIComponent(task.listId)}/tasks/${encodeURIComponent(task.taskId)}`, 'patch', body);
-    task.done = done;
+    return task;
   }
 
   /** Signs in again so Google asks for the Tasks permission (the page leaves for Google and comes back) */

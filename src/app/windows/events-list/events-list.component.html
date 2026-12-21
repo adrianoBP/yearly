@@ -87,17 +87,23 @@
             }
           </span>
         }
-        <!-- Tasks with no time (Google Tasks keeps none for these): the name shows, so one click ticks -->
+        <!-- Tasks with no time (Google Tasks keeps none for these): the tick ticks, the name opens the task's sheet -->
         @for (task of untimedTasks; track task.id) {
-          <button class="chip-task"
-                  role="checkbox"
-                  [class.done]="isDone(task)"
-                  [attr.aria-checked]="isDone(task)"
-                  (click)="toggleTask(task)">
-            <span class="tick"
-                  aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.6 6.3 5 8.6l4.4-5" /></svg></span>
-            <span class="label">{{ task.title || 'Task' }}</span>
-          </button>
+          <span class="chip-task"
+                [class.done]="isDone(task)"
+                (contextmenu)="openTaskSheet(task, $event)">
+            <button class="chip-tick"
+                    role="checkbox"
+                    [attr.aria-checked]="isDone(task)"
+                    [attr.aria-label]="task.title || 'Task'"
+                    (click)="toggleTask(task)">
+              <span class="tick"
+                    aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.6 6.3 5 8.6l4.4-5" /></svg></span>
+            </button>
+            <button class="label"
+                    [attr.aria-label]="'Open ' + (task.title || 'task')"
+                    (click)="openTaskSheet(task)">{{ task.title || 'Task' }}</button>
+          </span>
         }
       </div>
     }
@@ -171,7 +177,8 @@
              [class.dragging]="draggingTask === task"
              [style.--s]="draggingTask === task ? task.at : (task.row ?? task.at)"
              [style.--nth]="task.nth"
-             (pointerdown)="taskDragStart($event, task)">
+             (pointerdown)="taskDragStart($event, task)"
+             (contextmenu)="openTaskSheet(task, $event)">
           <button class="tick"
                   role="checkbox"
                   [attr.aria-checked]="isDone(task)"
@@ -182,8 +189,13 @@
             <svg viewBox="0 0 12 12"
                  aria-hidden="true"><path d="M2.6 6.3 5 8.6l4.4-5" /></svg>
           </button>
-          <span class="label"
-                aria-hidden="true"><span class="at">{{ time(task.at) }}</span>{{ task.event.title || 'Task' }}</span>
+          <!-- Its name opens the task's sheet, once it shows (hidden names first show with a click on the tick) -->
+          <button class="label"
+                  type="button"
+                  [attr.aria-label]="'Open ' + (task.event.title || 'task')"
+                  [attr.tabindex]="task.fits || openTask === task ? null : -1"
+                  [disabled]="!task.id"
+                  (click)="openTaskSheet(task)"><span class="at">{{ time(task.at) }}</span>{{ task.event.title || 'Task' }}</button>
         </div>
       }
 

@@ -139,6 +139,11 @@
   transform: scale(0.96);
 }
 
+.chip-tick {
+  display: grid;
+  padding: 0;
+}
+
 /* Shown in full here, unlike the timeline's labels that open on a click */
 .chip-task .label {
   max-width: none;

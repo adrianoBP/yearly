@@ -1,0 +1,35 @@
+<header class="sheet-header">
+  <h2>Task</h2>
+  <button class="icon-btn danger"
+          aria-label="Delete task"
+          title="Delete"
+          (click)="delete()">
+    <svg class="i-lid" [appIcon]="trashIcon"
+         size="0.875em" />
+  </button>
+  <button class="icon-btn"
+          aria-label="Close"
+          (click)="windowsService.back()">
+    <svg class="i-jelly" [appIcon]="closeIcon" />
+  </button>
+</header>
+
+<div class="sheet-body task-sheet">
+  <p class="title"
+     [class.done]="parameters.done">{{ parameters.title || 'Task' }}</p>
+  <p class="when">
+    <svg [appIcon]="clockIcon"
+         aria-hidden="true" />
+    {{ when }}{{ parameters.done ? ' · done' : '' }}
+  </p>
+  <a class="ext-link"
+     [href]="link"
+     target="_blank"
+     rel="noopener">
+    <svg [appIcon]="externalIcon"
+         size="0.85em"
+         aria-hidden="true" />
+    Open in Google Tasks
+  </a>
+  <p class="note">Google doesn't let other apps change a task yet: edit it in Google Tasks.</p>
+</div>

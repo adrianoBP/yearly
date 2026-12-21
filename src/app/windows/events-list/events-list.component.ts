@@ -19,6 +19,7 @@ import { DayWeather, HourWeather, RAIN_SHOWN, placesByHour, rainRuns } from '../
 import { layoutLanes, visibleRange } from './day-layout';
 import { HOURLY_WEATHER_REM, WEATHER_KEY, rainGradient, skyLook } from './day-weather';
 import { UndoStack } from './undo-stack';
+import { TaskParameters } from '../task/task.component';
 
 export interface EventsListParameters extends WindowParameters {
   events: Event[];
@@ -1130,6 +1131,58 @@ export class EventsListComponent implements OnInit, OnDestroy {
       () => this.taskDone.set(id, !done),
       () => this.tasksService.setDone(id, date, !!this.taskDone.get(id)),
       "Couldn't update the task in Google Tasks."
+    );
+  }
+
+  /** From its name (shown beside the tick) or a right-click; the tick itself still ticks */
+  openTaskSheet(task: Task | DayTask, e?: MouseEvent) {
+    e?.preventDefault();
+    if (this.dragged) {
+      this.dragged = false;
+      return;
+    }
+    // Touch has no right-click: a long press lifts a task to move it
+    if (!task.id || (e as PointerEvent | undefined)?.pointerType === 'touch') return;
+    this.openTask = null;
+    const timed = 'event' in task ? task : null;
+    this.windowsService.openWindow(
+      'task',
+      {
+        date: this.parameters.date,
+        title: timed ? timed.event.title : (task as DayTask).title,
+        at: timed ? timed.at : null,
+        done: this.isDone(task),
+        linkId: task.id,
+        onDelete: () => this.deleteTask(task),
+      } as TaskParameters,
+      null
+    );
+  }
+
+  /** Ids of tasks deleted here, for what the save sends (a later undo takes one out) */
+  private deletedTasks = new Set<string>();
+
+  /** Gone at once, with Undo; a timed task's calendar copy goes from the calendar behind too */
+  deleteTask(task: Task | DayTask) {
+    const id = task.id!;
+    const date = this.parameters.date;
+    const day = this.dayKey;
+    const hide = () => {
+      this.deletedTasks.add(id);
+      if ('event' in task) this.forget(task.event);
+      else this.untimedTasks = this.untimedTasks.filter((t) => t.id !== id);
+    };
+    const unhide = () => {
+      this.deletedTasks.delete(id);
+      if ('event' in task) this.show(task.event);
+      else if (this.dayKey === day && !this.untimedTasks.some((t) => t.id === id)) this.untimedTasks = [...this.untimedTasks, task];
+    };
+    this.undo.change(
+      'Task deleted',
+      hide,
+      unhide,
+      () => this.tasksService.setDeleted(id, date, this.deletedTasks.has(id)),
+      "Couldn't delete the task in Google Tasks."
     );
   }
 
