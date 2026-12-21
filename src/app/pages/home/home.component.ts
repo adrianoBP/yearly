@@ -221,6 +221,7 @@ export class HomeComponent {
       () =>
         (this.badgeTimer = window.setInterval(() => {
           this.checkNewDay();
+          this.refreshQuietly(5 * 60_000);
           this.updateBadge();
           if (this.countdowns.active().length) this.cdr.detectChanges();
         }, 60_000))
@@ -276,6 +277,33 @@ export class HomeComponent {
       this.cdr.markForCheck();
     });
     requestAnimationFrame(() => this.checkToday());
+  }
+
+  /** When the year on screen last came from Google */
+  private fetchedAt = 0;
+
+  // Focus too: a desktop window left open on another screen stays "visible", so clicking back into it fires no visibilitychange
+  @HostListener('document:visibilitychange')
+  @HostListener('window:focus')
+  refreshOnReturn() {
+    this.refreshQuietly(60_000);
+  }
+
+  /**
+   * Picks up changes made on other devices once the year on screen is older than maxAge: no loader, and never
+   * under an open window or a drag, where swapping the events could drop an unsaved edit
+   */
+  private refreshQuietly(maxAge: number) {
+    const busy = () =>
+      this.isLoading || this.drag || this.calendarService.isAddingEvent || this.windowsService.anyWindowOpen();
+    if (document.visibilityState !== 'visible' || !this.online || busy() || Date.now() - this.fetchedAt < maxAge) return;
+    const year = this.year;
+    this.fetchedAt = Date.now();
+    this.fetchYear(year)
+      .then((events) => {
+        if (year === this.year && !busy()) this.ngZone.run(() => this.setEvents(events));
+      })
+      .catch(() => {});
   }
 
   buildMonths() {
@@ -402,6 +430,7 @@ export class HomeComponent {
       });
     try {
       const events = await this.fetchYear(year);
+      this.fetchedAt = Date.now();
       this.yearCache.set(year, events);
       if (year === this.year) this.setEvents(events);
     } finally {
