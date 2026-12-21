@@ -30,7 +30,7 @@ async function start({ google = { clientId: 'id', clientSecret: 'secret' } } = {
       googleCalls.push({ url, params });
       if (url.endsWith('/revoke')) return { status: 200, body: {} };
       if (params.grant_type === 'authorization_code') {
-        if (params.code === 'good') return { status: 200, body: { access_token: 'a1', expires_in: 3599, refresh_token: 'r1' } };
+        if (params.code === 'good') return { status: 200, body: { access_token: 'a1', expires_in: 3599, refresh_token: 'refresh-token-r1' } };
         if (params.code === 'noRefresh') return { status: 200, body: { access_token: 'a1', expires_in: 3599 } };
         return { status: 400, body: { error: 'invalid_grant' } };
       }
@@ -214,16 +214,17 @@ test('signs in once, then hands out fresh access tokens until logged out', async
     // Only the hash of the secret and the sealed token are kept
     const [[key, stored]] = Object.entries(app.sessions());
     assert.notEqual(key, session);
-    assert.ok(!JSON.stringify(stored).includes('r1'));
+    // Long enough that the random sealed text can't contain it by chance, as 'r1' sometimes did
+    assert.ok(!JSON.stringify(stored).includes('refresh-token-r1'));
 
     const refresh = await call('POST', '/auth/refresh', { token: session });
     assert.equal(refresh.status, 200);
     assert.equal((await refresh.json()).accessToken, 'a2');
-    assert.equal(googleCalls[1].params.refresh_token, 'r1');
+    assert.equal(googleCalls[1].params.refresh_token, 'refresh-token-r1');
 
     assert.equal((await call('POST', '/auth/refresh', { token: 'x'.repeat(43) })).status, 401);
     assert.equal((await call('POST', '/auth/logout', { token: session })).status, 204);
-    assert.equal(googleCalls[2].params.token, 'r1');
+    assert.equal(googleCalls[2].params.token, 'refresh-token-r1');
     assert.equal((await call('POST', '/auth/refresh', { token: session })).status, 401);
   } finally {
     close();
