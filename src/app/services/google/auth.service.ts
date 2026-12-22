@@ -97,12 +97,6 @@ export class GoogleAuthService {
     return new Promise<never>(() => {}); // The page is leaving
   }
 
-  /** The server counts devices as they sign in and renew, as far as this one's answer allows */
-  private counted(path: string) {
-    const answer = this.statistics.answer();
-    return `${this.utilService.serverUrl}${path}${answer ? `?stats=${answer}` : ''}`;
-  }
-
   /** Finishes a sign-in that Google redirected back from; runs before the first page is chosen (app.config.ts) */
   async completeSignIn(): Promise<void> {
     const query = new URLSearchParams(location.search);
@@ -128,7 +122,7 @@ export class GoogleAuthService {
       if (code == null) {
         this.saveToken(answer.get('access_token') ?? '', Number(answer.get('expires_in')));
       } else {
-        const response = await fetch(this.counted('/auth/token'), {
+        const response = await fetch(`${this.utilService.serverUrl}/auth/token${this.statistics.query}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code, redirectUri: `${location.origin}/`, codeVerifier: pending.verifier }),
@@ -139,6 +133,7 @@ export class GoogleAuthService {
           await this.signIn();
         }
         if (!response.ok) throw `The Yearly server couldn't finish the sign-in (${response.status}). Try again.`;
+        this.statistics.counted();
         const { session, accessToken, expiresIn } = await response.json();
         this.saveSession(session);
         this.saveToken(accessToken, expiresIn);
@@ -157,7 +152,7 @@ export class GoogleAuthService {
 
   private async renewToken(): Promise<void> {
     if (this.session == null) return this.signIn();
-    const response = await fetch(this.counted('/auth/refresh'), {
+    const response = await fetch(`${this.utilService.serverUrl}/auth/refresh${this.statistics.query}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.session}` },
       // Woken from sleep, a dead connection can hang for good, and every request waits on this one renewal
@@ -169,6 +164,7 @@ export class GoogleAuthService {
       return this.signIn();
     }
     if (!response.ok) throw `Couldn't renew the sign-in (${response.status}).`;
+    this.statistics.counted();
     const { accessToken, expiresIn } = await response.json();
     this.saveToken(accessToken, expiresIn);
   }

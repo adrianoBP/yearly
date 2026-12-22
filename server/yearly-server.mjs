@@ -28,7 +28,8 @@
 // 4. Statistics, for the owner. Only totals per day and month are kept: no IP address, no user agent, nothing that ties
 //    a visit to a device or a person. How a device answered the app's question travels as ?stats=yes or ?stats=no:
 //      /auth/token, /auth/refresh   count the device as new or active, from the sign-ins kept anyway (3), unless it said
-//                                   no; its country and type are looked at only if it said yes
+//                                   no; its country and type are looked at only if it said yes. &last=2026-12-22 says
+//                                   when it was last counted, so logging out and in again doesn't count it twice
 //      POST /stats/<name>           a landing page visit or a feature opened; the app sends these only after a yes
 //    Countries come from DB-IP's free list, countries.csv next to this file (install.sh downloads it); without it
 //    they're unknown. The dashboard is on its own port (PORT + 1), which Apache doesn't pass on: see README.md.
@@ -158,10 +159,10 @@ const total = (counts) => Object.values(counts).reduce((sum, count) => sum + cou
 const formatDate = (period, options) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(period));
 
 /**
- * Counts over time as columns, like the app's own (src/app/shared/charts), or as a smooth line over a fading area.
+ * Counts over time as a smooth line over a fading area, with an invisible column per day or month for the labels.
  * Hovering a day or month shows its value in the corner; days still to come stay empty.
  */
-function timeChart(title, points, asLine = false) {
+function timeChart(title, points) {
   const known = points.filter((point) => !point.future);
   const peak = Math.max(...known.map((point) => point.value));
   const peakIndex = known.findIndex((point) => point.value === peak);
@@ -174,11 +175,11 @@ function timeChart(title, points, asLine = false) {
   const column = ({ name, tick, value, future }, i) => {
     if (future) return `<div class="column"><div class="track"></div><span class="tick">${tick}</span></div>`;
     const label = peak && i === peakIndex ? `<span class="peak">${value}</span>` : '';
-    const mark = asLine ? `<div class="dot${i === known.length - 1 ? ' last' : ''}"></div>` : '<div class="bar"></div>';
-    return `<div class="column"><div class="track"><div class="stack" style="height:${height(value)}%">${label}${mark}</div></div><span class="tick">${tick}</span><span class="tip"><b>${value}</b> ${name}</span></div>`;
+    const dot = `<div class="dot${i === known.length - 1 ? ' last' : ''}"></div>`;
+    return `<div class="column"><div class="track"><div class="stack" style="height:${height(value)}%">${label}${dot}</div></div><span class="tick">${tick}</span><span class="tip"><b>${value}</b> ${name}</span></div>`;
   };
   return `<figure class="card"><figcaption>${title}</figcaption>
-<div class="plot${asLine ? ' line' : ''}" role="img" aria-label="${title}. ${known.map((point) => `${point.name}: ${point.value}`).join(', ')}">${asLine ? line : ''}<div class="columns">${points.map(column).join('')}</div></div></figure>`;
+<div class="plot" role="img" aria-label="${title}. ${known.map((point) => `${point.name}: ${point.value}`).join(', ')}">${line}<div class="columns">${points.map(column).join('')}</div></div></figure>`;
 }
 
 /** The biggest counts as bars, the rest added up in one */
@@ -217,9 +218,9 @@ export function dashboardPage(stats, wanted, today) {
     content = `<section class="tiles">${tile('Active devices', 'active')}${tile('New devices', 'new')}${tile('Landing page visits', 'visits')}<div class="card tile"><span>Active today</span><strong>${(
       stats[today]?.active ?? 0
     ).toLocaleString('en-GB')}</strong><span class="muted">${formatDate(today, { day: 'numeric', month: 'long' })}</span></div></section>
-<h2>Day by day</h2><section class="wide">${timeChart('Active devices', daily('active'), true)}${timeChart('New devices', daily('new'))}${timeChart('Landing page visits', daily('visits'))}</section>
+<h2>Day by day</h2><section class="wide">${timeChart('Active devices', daily('active'))}${timeChart('New devices', daily('new'))}${timeChart('Landing page visits', daily('visits'))}</section>
 <h2>Who and what</h2><section>${rowChart('Countries', agreed, totals.countries, (code) => (code === 'ZZ' ? 'Unknown' : country.of(code)))}${rowChart('Devices', agreed, totals.devices, (device) => device)}${rowChart('Features', 'Counted at most once a day per device that allowed it', totals.features, (name) => FEATURE_NAMES[name] ?? name)}</section>
-<h2>Month by month</h2><section>${timeChart('Active devices', monthly('active'), true)}${timeChart('New devices', monthly('new'))}${timeChart('Landing page visits', monthly('visits'))}</section>`;
+<h2>Month by month</h2><section>${timeChart('Active devices', monthly('active'))}${timeChart('New devices', monthly('new'))}${timeChart('Landing page visits', monthly('visits'))}</section>`;
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Yearly statistics</title><style>
 :root { color-scheme: light; --text: #111827; --muted: #6b7280; --border: #e4e7ec; --series: #2a78d6; }
@@ -250,29 +251,26 @@ svg { width: 100%; height: calc(10rem - 2.5rem - 1px); margin-top: 1.4rem; overf
 .stroke { fill: none; stroke: var(--series); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .dot { position: absolute; top: -5px; width: 10px; height: 10px; background: var(--series); border: 2px solid #fff; border-radius: 50%; opacity: 0; }
 .dot.last, .column:hover .dot { opacity: 1; }
-.line .peak { bottom: calc(100% + 0.35rem); }
-.line .column:hover .track { background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat; }
+.column:hover .track { background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat; }
 .column { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .track { display: flex; flex: 1; align-items: flex-end; justify-content: center; padding-top: 1.4rem; border-bottom: 1px solid var(--border); }
 .stack { position: relative; display: flex; justify-content: center; width: min(100% - 2px, 24px); }
 .bar { background: var(--series); transition: background-color 0.15s; }
-.column .bar { width: 100%; border-radius: 4px 4px 0 0; transform-origin: bottom; animation: up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.peak { position: absolute; bottom: calc(100% + 0.1rem); font-size: 0.72rem; font-weight: 600; }
+.peak { position: absolute; bottom: calc(100% + 0.35rem); font-size: 0.72rem; font-weight: 600; }
 .tick { height: 1.1rem; font-size: 0.68rem; text-align: center; white-space: nowrap; color: var(--muted); }
 .tip { position: absolute; top: 0.7rem; right: 0.8rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; color: #fff; background: rgb(17 24 39 / 0.92); border-radius: 6px; opacity: 0; pointer-events: none; }
 .column:hover .tip { opacity: 1; }
-:is(.column, .rows li):hover .bar { background: #1c5cab; }
+.rows li:hover .bar { background: #1c5cab; }
 .rows { display: grid; gap: 0.35rem; margin-top: 0.6rem; font-size: 0.82rem; list-style: none; }
 .rows li { display: grid; grid-template-columns: 9rem 1fr; align-items: center; gap: 0.6rem; }
 .row-track { display: flex; align-items: center; gap: 0.4rem; }
 .rows .bar { height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; transform-origin: left; animation: right 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 footer { margin-top: 1.75rem; }
-@keyframes up { from { transform: scaleY(0); } }
 @keyframes reveal { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
 @keyframes right { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style></head><body><header><h1>Yearly statistics</h1>${picker}</header><main>${content}</main>
-<footer>A phone and a laptop count as two devices, and signing in again counts as new. Devices that said no aren't counted at all, and
+<footer>A phone and a laptop count as two devices. Logging out and in again counts as a new device, unless it allowed statistics. Devices that said no aren't counted at all, and
 visits only count once a day per browser that allowed it. Days are in UTC. IP geolocation by <a href="https://db-ip.com">DB-IP</a>.</footer></body></html>`;
 }
 
@@ -492,7 +490,7 @@ export function createServer({
   };
   const devicesFile = path.join(dataDir, 'devices.json');
   const devices = readJson(devicesFile);
-  /** sha256(session secret) → { sealed refresh token, usedAt, detailedAt? (country and type last counted) } */
+  /** sha256(session secret) → { sealed refresh token, usedAt, countedAt?, detailedAt? (its use, and its country and type, last counted) } */
   const sessionsFile = path.join(dataDir, 'sessions.json');
   const sessions = readJson(sessionsFile);
   /** "2026-12-22" and "2026-12" → totals only (see count). Well under 1 MB a year, so all are kept */
@@ -527,14 +525,23 @@ export function createServer({
       unsaved.stats = true;
     }
   };
-  /** Counts a signed-in device's use, as far as its answer allows; call before its usedAt changes */
+  /** Counts a signed-in device's use, as far as its answer allows */
   const countDevice = (req, ip, session, isNew) => {
-    const answer = new URLSearchParams(req.url.split('?')[1]).get('stats');
+    const query = new URLSearchParams(req.url.split('?')[1]);
+    const answer = query.get('stats');
     if (answer === 'no') return;
-    count(isNew ? undefined : session.usedAt, (totals) => {
+    // Logging out deletes the session, so only the device itself still knows it was counted before
+    const last = isNew ? Date.parse(query.get('last') ?? '') : NaN;
+    if (!Number.isNaN(last)) {
+      session.countedAt = session.detailedAt = last;
+      isNew = false;
+    }
+    // Not usedAt: a device may have been used today without being counted, after a no
+    count(session.countedAt, (totals) => {
       totals.active++;
       if (isNew) totals.new++;
     });
+    session.countedAt = now();
     if (answer !== 'yes') return;
     // On its own date, as a device may say yes after it was already counted as active
     count(session.detailedAt, (totals) => {

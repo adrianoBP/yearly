@@ -451,6 +451,22 @@ test('counts devices once a day and month, and their details only after a yes', 
     assert.deepEqual(app.stats()['2026-11-26'], { ...allowed, new: 0 });
     assert.deepEqual(app.stats()['2026-11'], allowed);
 
+    // A no taken back the same day counts the device as active too, once
+    for (let i = 0; i < 2; i++) await refresh(refuses, '?stats=yes');
+    assert.equal(app.stats()['2026-11-26'].active, 2);
+    assert.deepEqual(app.stats()['2026-11'], { ...allowed, active: 2, countries: { GB: 2 }, devices: { 'Linux, Firefox': 2 } });
+
+    // Logged out and in again: not new, and counted again only on a new day or month
+    const before = structuredClone(app.stats());
+    await signIn('?stats=yes&last=2026-11-26');
+    assert.deepEqual(app.stats(), before);
+    clock.now += 24 * 3600_000;
+    await signIn('?stats=yes&last=2026-11-26');
+    assert.deepEqual(app.stats()['2026-11-27'], { ...allowed, new: 0 });
+    assert.deepEqual(app.stats()['2026-11'], before['2026-11']);
+    await signIn('?stats=yes&last=nonsense');
+    assert.equal(app.stats()['2026-11'].new, before['2026-11'].new + 1);
+
     app.flush();
     const saved = fs.readFileSync(path.join(dataDir, 'stats.json'), 'utf8');
     assert.deepEqual(JSON.parse(saved), app.stats());

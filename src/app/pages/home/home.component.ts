@@ -60,6 +60,7 @@ export class HomeComponent {
   moreIcon = lucide.Ellipsis;
   sponsorIcon = lucide.Heart;
   tipIcon = lucide.Coffee;
+  helpIcon = lucide.CircleQuestionMark;
   searchIcon = lucide.Search;
   closeIcon = lucide.X;
   todayIcon = lucide.CalendarDays;

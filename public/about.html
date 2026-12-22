@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>What Yearly is and how to use it: your Google Calendar year on one page</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Yearly shows all twelve months of your Google Calendar on one page. Why it helps you plan, and how to use it, step by step with screenshots.">
+  <link rel="icon" type="image/svg+xml" href="/yearly-icon.svg">
+  <link rel="canonical" href="YEARLY_APP_ORIGIN/about">
+  <meta name="theme-color" content="#f6f7f9">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Yearly">
+  <meta property="og:title" content="What Yearly is and how to use it">
+  <meta property="og:description" content="All twelve months of your Google Calendar on one page: why it helps, and how to use it.">
+  <meta property="og:url" content="YEARLY_APP_ORIGIN/about">
+  <meta property="og:image" content="YEARLY_APP_ORIGIN/og-image.png">
+  <meta property="og:image:alt" content="A whole year of Google Calendar on one screen, each event a coloured line under its days">
+  <meta name="twitter:card" content="summary_large_image">
+  <!-- Plain HTML (not part of the Angular app), like the privacy policy: it opens signed in or not, and search engines
+       read it without running the app. The images come from docs/screenshots/take.mjs guide. -->
+  <style>
+:root {
+  color-scheme: light;
+
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --border: #e4e7ec;
+  --text: #111827;
+  --text-muted: #596170;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #e8f0fe;
+  --radius: 12px;
+  --shadow-lg: 0 16px 40px rgb(16 24 40 / 0.14), 0 2px 6px rgb(16 24 40 / 0.06);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* The sample calendars' colours, as in the screenshots */
+  --personal: #7986cb;
+  --work: #33b679;
+  --family: #f6bf26;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-padding-top: 5rem; -webkit-tap-highlight-color: transparent; }
+
+body {
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text);
+  background: radial-gradient(60rem 34rem at 50% -8rem, var(--primary-soft), transparent 70%) no-repeat, var(--bg);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--primary); text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 0.2em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+h1, h2, h3 { line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; }
+h1 { font-size: clamp(2.25rem, 6vw, 4rem); font-weight: 750; line-height: 1.05; letter-spacing: -0.035em; }
+h2 { font-size: clamp(1.65rem, 3.5vw, 2.4rem); font-weight: 700; }
+h3 { font-size: 1.15rem; font-weight: 650; letter-spacing: -0.015em; }
+p { text-wrap: pretty; }
+
+.wrap { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+.lead { max-width: 38rem; font-size: 1.1rem; color: var(--text-muted); }
+section { padding-top: clamp(4.5rem, 10vw, 8rem); }
+section > .lead { margin-top: 0.9rem; }
+
+/* -- TOP BAR -- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1.25rem;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.brand { display: flex; align-items: center; gap: 0.5rem; margin-right: auto; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; color: var(--text); text-decoration: none; }
+.topbar a:not(.brand, .btn) { font-size: 0.9rem; font-weight: 500; color: var(--text-muted); text-decoration: none; }
+.topbar a:not(.brand, .btn):hover { color: var(--text); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 2.25rem;
+  padding: 0 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #fff;
+  text-decoration: none;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  transition: background-color 0.15s, box-shadow 0.2s, transform 0.2s var(--spring);
+}
+
+.btn:hover { background: var(--primary-hover); box-shadow: 0 4px 12px rgb(37 99 235 / 0.3); transform: translateY(-1px); }
+.btn:active { transform: scale(0.94); transition-duration: 0.08s; }
+.btn-lg { height: 2.9rem; padding: 0 1.4rem; font-size: 1rem; }
+.btn-plain { color: var(--text); background: var(--surface); border-color: var(--border); }
+.btn-plain:hover { background: var(--surface-2); box-shadow: 0 3px 8px rgb(16 24 40 / 0.08); }
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+
+/* -- HERO -- */
+.hero { display: flex; flex-direction: column; align-items: center; gap: 1.4rem; padding-top: clamp(2.5rem, 7vw, 5rem); text-align: center; }
+.screen { perspective: 90rem; width: 100%; margin-top: clamp(1.5rem, 4vw, 3rem); }
+.screen div { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); background: var(--surface); transform-origin: 50% 0; }
+/* Phones see the first months at a readable size instead of twelve tiny ones */
+.screen img { width: 100%; min-width: 46rem; }
+.screen img + img { position: absolute; inset: 0 auto auto 0; }
+
+/* -- WHY -- */
+.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2.75rem 2.5rem; margin-top: 3rem; list-style: none; }
+.why p { margin-top: 0.5rem; color: var(--text-muted); }
+/* An event line, as in the year view, as long as --w says */
+.why li::before { content: ''; display: block; width: var(--w); height: 5px; margin-bottom: 1rem; background: var(--c); border-radius: 999px; transform-origin: 0 50%; }
+
+/* -- HOW TO USE: cards that stack up while scrolling -- */
+.steps { display: grid; gap: 1.5rem; margin-top: 3rem; list-style: none; counter-reset: step; }
+.steps li { counter-increment: step; display: grid; gap: 1.5rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 -6px 24px rgb(16 24 40 / 0.05); }
+.steps h3 { font-size: 1.5rem; }
+/* The number looks like today's date in the app */
+.steps h3::before { content: counter(step); display: grid; place-items: center; width: 2.3rem; height: 2.1rem; margin-bottom: 1rem; font-size: 1.05rem; letter-spacing: 0; color: #fff; background: var(--primary); border-radius: 10px; }
+.steps p { margin-top: 0.75rem; color: var(--text-muted); }
+kbd { padding: 0.1em 0.45em; font: 500 0.85em var(--font); color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; white-space: nowrap; }
+
+/* A piece of the year with a panel over it, put together the way the app does it. Sizes are in cqw, so it scales whole */
+.stage { container-type: inline-size; position: relative; align-self: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.stage > * { position: absolute; }
+.stage .year { inset: 0 auto auto 0; width: 225cqw; max-width: none; translate: var(--x, 0) var(--y, 0); }
+.stage .shade { inset: 0; background: rgb(16 24 40 / 0.22); }
+.stage .panel { width: 52cqw; max-width: none; top: 4cqw; right: 3cqw; border-radius: 1.8cqw; box-shadow: var(--shadow-lg); }
+.stage .middle { top: 14cqw; right: auto; left: 7cqw; width: 86cqw; }
+.stage .fit { inset: 0; width: 100%; }
+.stage .cursor { left: 42cqw; top: 25.5cqw; width: 4.2cqw; filter: drop-shadow(0 2px 3px rgb(16 24 40 / 0.35)); }
+
+@media (min-width: 60rem) {
+  .steps li { grid-template-columns: 1fr minmax(0, 38rem); align-items: center; gap: 2.5rem; padding: 1.75rem 1.75rem 1.75rem 2.5rem; }
+}
+
+/* Only where a whole card fits on screen, or its end couldn't be read */
+@media (min-width: 60rem) and (min-height: 42rem) {
+  .steps { gap: 28vh; }
+  .steps li { position: sticky; top: calc(4.75rem + var(--i) * 0.6rem); }
+}
+
+/* -- MORE VIEWS -- */
+.views { display: grid; gap: 3.5rem; margin-top: 3rem; }
+.view { display: grid; gap: 1.5rem; }
+.view img { border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+.view p { margin-top: 0.6rem; color: var(--text-muted); }
+.view .phone { width: min(17rem, 80%); margin-inline: auto; border: 6px solid var(--text); border-radius: 2rem; }
+
+@media (min-width: 52rem) {
+  .views { gap: 6rem; }
+  .view { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: center; gap: 3rem; }
+  .view:nth-child(even) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
+  .view:nth-child(even) img { order: 1; }
+}
+
+/* -- GOOD TO KNOW -- */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 2.25rem 3rem; margin-top: 2.5rem; }
+.facts p { margin-top: 0.4rem; color: var(--text-muted); }
+
+.end { display: flex; flex-direction: column; align-items: center; gap: 1.4rem; text-align: center; }
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 1.25rem; margin-top: clamp(4.5rem, 10vw, 8rem); font-size: 0.85rem; color: var(--text-muted); }
+.footer a { color: inherit; }
+
+@media (max-width: 36rem) {
+  .topbar a:not(.brand, .btn) { display: none; }
+}
+
+/* -- MOTION -- */
+html { scroll-behavior: smooth; }
+
+.hero > :not(.screen) { animation: rise 0.6s var(--glide) both; }
+.hero > :nth-child(2) { animation-delay: 60ms; }
+.hero > :nth-child(3) { animation-delay: 120ms; }
+.screen { animation: rise 0.8s 0.15s var(--glide) both; }
+
+/* The year starts empty, then its events draw in from January's side */
+.screen img + img {
+  mask: linear-gradient(105deg, #000 45%, transparent 55%) no-repeat 100% 0 / 250% 100%;
+  animation: fill-year 2.4s 0.7s cubic-bezier(0.45, 0, 0.3, 1) both;
+}
+
+/* What moves with the scroll stays still, finished, in browsers without scroll-driven animations */
+@supports (animation-timeline: view()) {
+  .screen div { animation: lie-flat linear both; animation-timeline: scroll(); animation-range: 0 32rem; }
+
+  .why li::before { animation: draw linear both; animation-timeline: view(); animation-range: entry 100% cover 38%; }
+  .view img { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% entry 80%; }
+
+  .stage { view-timeline: --step; }
+  .stage > * { animation: linear both; animation-timeline: --step; animation-range: entry 70% entry 125%; }
+  .stage .shade { animation-name: fade; }
+  .stage .panel { animation-name: from-right; }
+  .stage .middle { animation-name: pop; }
+  .stage .zoom { animation-name: zoom-in; animation-range: entry 60% entry 150%; }
+  .stage .after { animation-name: wipe; animation-range: entry 60% entry 110%; }
+  .stage .cursor { animation-name: drag; animation-range: entry 60% entry 110%; }
+  .stage .after ~ :is(.shade, .panel) { animation-range: entry 115% entry 150%; }
+
+  /* A stuck card doesn't move, so its place in the scroll comes from the card itself */
+  @media (min-width: 60rem) and (min-height: 42rem) {
+    .steps li { view-timeline: --step; }
+    .stage { view-timeline: none; }
+  }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes fill-year { from { mask-position: 100% 0; } to { mask-position: 0 0; } }
+@keyframes lie-flat { from { transform: rotateX(16deg) scale(0.96); } }
+@keyframes draw { from { transform: scaleX(0); } }
+@keyframes settle { from { opacity: 0; transform: translateY(3rem) scale(0.95); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes from-right { from { transform: translateX(115%); } }
+@keyframes pop { from { opacity: 0; transform: translateY(8%) scale(0.92); } }
+@keyframes zoom-in { from { width: 100cqw; translate: 0 6cqw; } }
+@keyframes wipe { from { clip-path: inset(0 98% 0 0); } to { clip-path: inset(0 55% 0 0); } }
+@keyframes drag { from { left: 5cqw; } }
+
+/* Reduced motion, as in the app: no big moves, but fades and lines being drawn stay */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  @keyframes rise { from { opacity: 0; } }
+  @keyframes settle { from { opacity: 0; } }
+  @keyframes from-right { from { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; } }
+  @keyframes lie-flat {}
+  @keyframes zoom-in {}
+}
+  </style>
+</head>
+
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><img src="/yearly-icon.svg" alt="" width="26" height="26">Yearly</a>
+  <a href="#why">Why Yearly</a>
+  <a href="#how">How to use it</a>
+  <a class="btn" href="/">Open Yearly</a>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>A year is easier to plan when you can see all of it</h1>
+    <p class="lead">Yearly puts all twelve months of your Google Calendar on one page, with every event as a coloured line
+      under its days.</p>
+    <div class="buttons">
+      <a class="btn btn-lg" href="/">Open Yearly</a>
+      <a class="btn btn-lg btn-plain" href="#how">See how it works</a>
+    </div>
+    <div class="screen">
+      <div>
+        <img src="/guide/year-empty.webp" alt="" width="2880" height="1800">
+        <img src="/guide/year.webp" width="2880" height="1800" fetchpriority="high"
+             alt="A sample year in Yearly: twelve months side by side, with trips, work and family events as coloured lines under their days">
+      </div>
+    </div>
+  </div>
+
+  <section id="why">
+    <h2>Why use Yearly</h2>
+    <p class="lead">A day or a week tells you what's next. Some questions need the whole year: when can we go away, is
+      autumn already full, how long until the next break? Yearly is made for those.</p>
+    <ul class="why">
+      <li style="--c: var(--personal); --w: 85%">
+        <h3>Every event, all twelve months</h3>
+        <p>A two-week trip is one unbroken line, so busy stretches and free weeks stand out without opening a single
+          month.</p>
+      </li>
+      <li style="--c: var(--work); --w: 55%">
+        <h3>The calendar you already have</h3>
+        <p>There's nothing to import or type in again. Your events show in their calendars' colours, and what you change
+          in Yearly is saved in Google Calendar.</p>
+      </li>
+      <li style="--c: var(--family); --w: 70%">
+        <h3>Your events stay with Google</h3>
+        <p>Your browser gets them straight from Google, and Yearly's server keeps no copy of your calendar. Your settings
+          sync through a hidden folder in your own Google Drive.</p>
+      </li>
+      <li style="--c: var(--family); --w: 40%">
+        <h3>Time off, worked out for you</h3>
+        <p>The leave planner finds the days to book around your country's public holidays, such as 10 days off for 4 days
+          of leave.</p>
+      </li>
+      <li style="--c: var(--personal); --w: 60%">
+        <h3>Quick to change</h3>
+        <p>Drag across days to add a trip, or describe an event in your own words. Undo takes back the last change.</p>
+      </li>
+      <li style="--c: var(--work); --w: 90%">
+        <h3>Free and open source</h3>
+        <p>There's no paid plan and there are no ads. Anyone can read
+          <a href="https://github.com/adrianoBP/yearly">the code on GitHub</a>.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="how">
+    <h2>How to use Yearly</h2>
+    <p class="lead">Six things to know, and you'll have seen most of it.</p>
+    <ol class="steps">
+      <li style="--i: 0">
+        <div>
+          <h3>Sign in and pick your calendars</h3>
+          <p>Sign in with your Google account, and your year fills in by itself.</p>
+          <p>In <strong>Settings</strong>, choose which calendars to show, and whether each one includes repeating events,
+            birthdays and events you declined.</p>
+        </div>
+        <div class="stage" style="--y: -2cqw">
+          <img class="year" src="/guide/year.webp" alt="" loading="lazy" width="2880" height="1800">
+          <span class="shade"></span>
+          <img class="panel middle" src="/guide/calendars.webp" loading="lazy" width="1328" height="497"
+               alt="Settings: four calendars, each with a switch to show it and buttons for what it includes">
+        </div>
+      </li>
+      <li style="--i: 1">
+        <div>
+          <h3>Read your year</h3>
+          <p>Each line is an event, in its calendar's colour. Days with a flight, train, ferry or bus show its icon.</p>
+          <p>Hover over a day to preview its events. The arrows change the year, and <strong>Today</strong> brings you
+            back.</p>
+        </div>
+        <div class="stage" style="--x: -108cqw; --y: -48cqw">
+          <img class="year zoom" src="/guide/year.webp" loading="lazy" width="2880" height="1800"
+               alt="July and August up close: a summer holiday runs as one yellow line from 18 July to 1 August">
+        </div>
+      </li>
+      <li style="--i: 2">
+        <div>
+          <h3>Open a day</h3>
+          <p>Click a day to see it hour by hour, with your Google Tasks ready to tick off.</p>
+          <p>Click free time to add something there. Drag an event to move it, or drag its edge to change how long it
+            lasts.</p>
+        </div>
+        <div class="stage" style="--x: -118cqw; --y: -66cqw">
+          <img class="year" src="/guide/year.webp" alt="" loading="lazy" width="2880" height="1800">
+          <span class="shade"></span>
+          <img class="panel" src="/guide/day.webp" loading="lazy" width="768" height="1736"
+               alt="The day view for 17 December: tasks and events in the order they happen, with two overlapping ones side by side">
+        </div>
+      </li>
+      <li style="--i: 3">
+        <div>
+          <h3>Add an event</h3>
+          <p>Click <strong>New event</strong>, then drag across its days. On a touch screen, hold a day first.</p>
+          <p>Or choose <strong>Type it</strong> and write something like "dinner Friday 8pm at Rosie's". Yearly fills in the
+            title, date, time and place.</p>
+        </div>
+        <div class="stage">
+          <img class="fit" src="/guide/drag-start.webp" alt="" loading="lazy" width="1120" height="840">
+          <img class="fit after" src="/guide/drag-end.webp" loading="lazy" width="1120" height="840"
+               alt="Dragging from 15 to 19 June draws a new event under those days">
+          <svg class="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5v17l4.6-4.3 2.9 6.6 3-1.3-2.9-6.5h6.2z" fill="#111827" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" /></svg>
+          <span class="shade"></span>
+          <img class="panel" src="/guide/new-event.webp" loading="lazy" width="768" height="1040"
+               alt="A new event filled in from the words: Dinner, Friday 13 March, 20:00, at Rosie's">
+        </div>
+      </li>
+      <li style="--i: 4">
+        <div>
+          <h3>Find anything</h3>
+          <p>Press <kbd>Ctrl K</kbd> or <kbd>/</kbd>, or click the magnifying glass, and type an event's title or
+            place.</p>
+          <p>Search also takes you to a date, such as "next friday", and opens Yearly's tools by name.</p>
+        </div>
+        <div class="stage" style="--x: -40cqw">
+          <img class="year" src="/guide/year.webp" alt="" loading="lazy" width="2880" height="1800">
+          <span class="shade"></span>
+          <img class="panel middle" src="/guide/search.webp" loading="lazy" width="1148" height="662"
+               alt="Searching for Rome lists the trip and the flight there, with their dates">
+        </div>
+      </li>
+      <li style="--i: 5">
+        <div>
+          <h3>Plan your time off</h3>
+          <p>Open <strong>Leave planner</strong> from the ••• menu and choose your country. It lists the public holidays and
+            the best days to book around them.</p>
+          <p>Looking forward to one? Pin it with the pin button, and its countdown stays at the top of the year.</p>
+        </div>
+        <div class="stage" style="--x: -60cqw">
+          <img class="year" src="/guide/year.webp" alt="" loading="lazy" width="2880" height="1800">
+          <span class="shade"></span>
+          <img class="panel" src="/guide/leave-planner.webp" loading="lazy" width="768" height="1040"
+               alt="The leave planner: 9 days off for 4 days of leave around Good Friday, and 10 for 4 at Christmas">
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>When you want a closer look</h2>
+    <div class="views">
+      <div class="view">
+        <img src="/guide/where-to-be.webp" loading="lazy" width="2816" height="1736"
+             alt="A map of Glasgow with the day's five stops numbered in order, next to a list of their times">
+        <div>
+          <h3>Where to be</h3>
+          <p>See a day's events on a map, numbered in the order you'll get to them, with routes on foot, by public transport
+            or by car. It's in the ••• menu, and behind the pin on a map in the day view.</p>
+        </div>
+      </div>
+      <div class="view">
+        <img src="/guide/year-review.webp" loading="lazy" width="1472" height="1736"
+             alt="Year in review: totals for events, busy days, trips and nights away, a map of busy days, and charts by month and weekday">
+        <div>
+          <h3>Year in review</h3>
+          <p>How many trips, how many nights away, which month was the busiest: charts of your year, made from your own
+            calendars. It's in the ••• menu too.</p>
+        </div>
+      </div>
+      <div class="view">
+        <img class="phone" src="/guide/phone.webp" loading="lazy" width="780" height="1560"
+             alt="Yearly on a phone, open on March with today marked">
+        <div>
+          <h3>On your phone</h3>
+          <p>A computer shows all twelve months at once. On a phone the months scroll at a size you can read, and Yearly
+            opens on today. Add it to your home screen from your browser's menu, and it opens like any other app.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Good to know</h2>
+    <div class="facts">
+      <div>
+        <h3>Which calendars work?</h3>
+        <p>Every calendar in your Google Calendar, including shared ones and ones you subscribe to. If you use another
+          calendar service, add its calendar to Google Calendar first.</p>
+      </div>
+      <div>
+        <h3>What can Yearly see?</h3>
+        <p>Your Google calendars and tasks, and its own hidden folder in your Google Drive. It can't see your other Drive
+          files, and your data is never sold or used for advertising.</p>
+      </div>
+      <div>
+        <h3>What does Yearly's server keep?</h3>
+        <p>What keeps you signed in, encrypted with a key only your device has. If you turn on notifications, it also keeps
+          each upcoming alert until it's sent. The <a href="/privacy-policy">privacy policy</a> has the details.</p>
+      </div>
+      <div>
+        <h3>What if I stop using it?</h3>
+        <p>Your events are in Google Calendar, so there's nothing to move. Logging out ends Yearly's access. You can also
+          remove it in your Google Account, under
+          <a href="https://myaccount.google.com/connections">Security, "Your connections to third-party apps &amp;
+          services"</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="end">
+    <h2>See your own year</h2>
+    <p class="lead">Sign in with Google and it's there in a few seconds.</p>
+    <a class="btn btn-lg" href="/">Open Yearly</a>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>Screenshots show a made-up calendar. Map: <a href="https://openfreemap.org">OpenFreeMap</a>,
+    © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</span>
+  <span><a href="https://github.com/adrianoBP/yearly">GitHub</a> · <a href="/privacy-policy">Privacy policy</a></span>
+</footer>
+</body>
+
+</html>

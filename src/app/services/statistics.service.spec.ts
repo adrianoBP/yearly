@@ -30,6 +30,18 @@ describe('StatisticsService', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it('remembers when it was counted only while allowed', () => {
+    const statistics = create();
+    statistics.counted();
+    expect(statistics.query).toBe('');
+    statistics.setAnswer('yes');
+    expect(statistics.query).toBe('?stats=yes');
+    statistics.counted();
+    expect(create().query).toBe(`?stats=yes&last=${new Date().toISOString().slice(0, 10)}`);
+    statistics.setAnswer('no');
+    expect(statistics.query).toBe('?stats=no');
+  });
+
   it('stops when the answer changes, and never sends without a server', () => {
     const statistics = create();
     statistics.setAnswer('yes');

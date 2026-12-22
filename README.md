@@ -13,6 +13,8 @@ Yearly is free and open source. If it's useful to you, you can support it on
 [GitHub Sponsors](https://github.com/sponsors/adrianoBP) or [Ko-fi](https://ko-fi.com/adrianobp) (also in the app's
 **More** menu and Settings; **Settings → Preferences → Show sponsor links** hides them).
 
+The app's `/about` page explains what Yearly is for and how to use it, signed in or not.
+
 - [Features](#features)
 - [Settings and API keys](#settings-and-api-keys)
 - [Privacy](#privacy)
@@ -374,6 +376,8 @@ npx ng build
   Remember to set it back.
 - `node docs/screenshots/take.mjs` retakes the README screenshots from that sample year, in headless Chrome. It
   switches `mockData` on only for its own build. Its countdowns and days are in mid-December, so take them in December.
+  `node docs/screenshots/take.mjs guide` retakes the images of the `/about` page ([public/about.html](public/about.html))
+  instead, at any time of year.
 - On `localhost`, the app looks for the Yearly server at `http://localhost:8787`. Start it with
   `$env:ALLOWED_ORIGINS = 'http://localhost:4200'; node server/yearly-server.mjs` (PowerShell).
 - The service worker, and so notifications, only runs in the production configuration. To try notifications locally,

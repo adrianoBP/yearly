@@ -84,7 +84,8 @@ Then open <http://localhost:8788>. Ctrl+C in the terminal closes the way in. Any
 the page, which holds only totals.
 
 - **Active and new devices** come from the sign-ins the server keeps anyway, so they cover every device except those that
-  said no. They're devices, not people: a phone and a laptop count as two, and signing in again counts as new.
+  said no. They're devices, not people: a phone and a laptop count as two, and logging out and in again
+  counts as new, unless the device allowed statistics (it then remembers the day it was last counted).
 - **Countries, device types, features and landing page visits** need a yes to the question the app asks once on each
   device, as EU rules want, so they cover only part of the visitors. Visits and features count once a day per device.
 - Countries come from DB-IP's free list, which each install or update downloads again to `/opt/yearly/countries.csv`.
