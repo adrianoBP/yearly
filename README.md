@@ -1,19 +1,27 @@
-# Yearly
+# Yearly: a year view for Google Calendar
 
-Your whole year from Google Calendar on one screen. Yearly shows every day of the year at a glance, with a line for
-each event, and adds helpers on top: a day view with your Google Tasks, quick search, countdowns, flight details,
-weather, travel and crowd warnings, a map of where to be, a leave planner, a year in review, and notifications.
+**See all twelve months of your Google Calendar on one page, with every event as a coloured line under its days.**
+Free, open source, and nothing to install or import.
 
-It's an Angular app hosted on Firebase. It talks to Google Calendar straight from the browser, and a small optional
-server on your own VPS keeps you signed in, and adds notifications and a few APIs that browsers can't call.
+**[Open Yearly](https://yearly.adrianobp.dev)** · [What it's for and how to use it](https://yearly.adrianobp.dev/about) ·
+[Get help](https://github.com/adrianoBP/yearly/issues)
 
-![The year at a glance](docs/screenshots/home.png)
+[![A year in Yearly: twelve months side by side, with trips, work and family events as coloured lines](docs/screenshots/home.png)](https://yearly.adrianobp.dev/about)
 
-Yearly is free and open source. If it's useful to you, you can support it on
-[GitHub Sponsors](https://github.com/sponsors/adrianoBP) or [Ko-fi](https://ko-fi.com/adrianobp) (also in the app's
-**More** menu and Settings; **Settings → Preferences → Show sponsor links** hides them).
+- **Your real calendar:** your events in their calendars' colours. What you change in Yearly is saved in Google Calendar.
+- **Made for planning ahead:** spot busy stretches and free weeks, count down to trips, and find the best days to book off
+  around public holidays.
+- **Quick to use:** drag across days or type "dinner Friday 8pm at Rosie's" to add an event, and search with Ctrl+K.
+- **Up close when you need it:** a day view with your Google Tasks, a map of where to be, weather, flight details and a
+  year in review.
+- **Private:** your browser gets your calendar straight from Google, and [no copy is kept on a server](#privacy).
 
-The app's `/about` page explains what Yearly is for and how to use it, signed in or not.
+Yearly is an Angular app hosted on Firebase. A small optional server on your own VPS keeps you signed in, and adds
+notifications and a few APIs that browsers can't call. You can [run your own copy](#set-up-your-own-copy).
+
+If Yearly is useful to you, you can support it on [GitHub Sponsors](https://github.com/sponsors/adrianoBP) or
+[Ko-fi](https://ko-fi.com/adrianobp) (also in the app's **More** menu and Settings; **Settings → Preferences → Show sponsor
+links** hides them).
 
 - [Features](#features)
 - [Settings and API keys](#settings-and-api-keys)
@@ -377,7 +385,8 @@ npx ng build
 - `node docs/screenshots/take.mjs` retakes the README screenshots from that sample year, in headless Chrome. It
   switches `mockData` on only for its own build. Its countdowns and days are in mid-December, so take them in December.
   `node docs/screenshots/take.mjs guide` retakes the images of the `/about` page ([public/about.html](public/about.html))
-  instead, at any time of year.
+  instead, at any time of year, and `node docs/screenshots/take.mjs listing` the Google Workspace Marketplace and GitHub
+  images ([docs/listing](docs/listing/README.md)).
 - On `localhost`, the app looks for the Yearly server at `http://localhost:8787`. Start it with
   `$env:ALLOWED_ORIGINS = 'http://localhost:4200'; node server/yearly-server.mjs` (PowerShell).
 - The service worker, and so notifications, only runs in the production configuration. To try notifications locally,

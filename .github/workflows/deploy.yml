@@ -61,7 +61,7 @@ jobs:
             https://api.*) APP_ORIGIN="https://${SERVER_URL#https://api.}" ;;
             *) APP_ORIGIN=https://yearly-adrianobp.web.app ;;
           esac
-          sed -i "s|YEARLY_APP_ORIGIN|$APP_ORIGIN|g" src/index.html public/robots.txt public/sitemap.xml public/privacy-policy.html public/about.html
+          sed -i "s|YEARLY_APP_ORIGIN|$APP_ORIGIN|g" src/index.html public/robots.txt public/sitemap.xml public/privacy-policy.html public/about.html public/terms.html
           if grep -rl YEARLY_APP_ORIGIN src/index.html public; then echo "::error::YEARLY_APP_ORIGIN left in the files above" >&2; exit 1; fi
           npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'"
 
