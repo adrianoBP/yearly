@@ -152,10 +152,19 @@ kbd { padding: 0.1em 0.45em; font: 500 0.85em var(--font); color: var(--text); b
 }
 
 /* Only where a whole card fits on screen, or its end couldn't be read */
-@media (min-width: 60rem) and (min-height: 42rem) {
+@media (min-width: 60rem) and (min-height: 44rem) {
   .steps { gap: 28vh; }
   .steps li { position: sticky; top: calc(4.75rem + var(--i) * 0.6rem); }
 }
+
+/* Previous and Next, in reach at the bottom of the screen while the cards are on it (about.js) */
+.steps-nav { position: sticky; bottom: 1rem; z-index: 5; display: flex; align-items: center; gap: 0.25rem; width: fit-content; margin: 1.5rem auto 0; padding: 0.3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow-lg); }
+.steps-nav[hidden] { display: none; }
+.steps-nav span { min-width: 3.5rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; text-align: center; color: var(--text-muted); }
+.steps-nav button { display: inline-flex; align-items: center; gap: 0.3rem; height: 2.4rem; padding: 0 0.9rem; font: 500 0.9rem var(--font); color: var(--primary); background: none; border: 0; border-radius: 999px; cursor: pointer; transition: background-color 0.15s, color 0.15s, transform 0.2s var(--spring); }
+.steps-nav button:hover { background: var(--primary-soft); }
+.steps-nav button:active { transform: scale(0.94); transition-duration: 0.08s; }
+.steps-nav button[aria-disabled='true'] { color: var(--text-muted); background: none; opacity: 0.55; cursor: default; transform: none; }
 
 /* -- MORE VIEWS -- */
 .views { display: grid; gap: 3.5rem; margin-top: 3rem; }
@@ -205,19 +214,24 @@ html { scroll-behavior: smooth; }
   .view img { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% entry 80%; }
 
   .stage { view-timeline: --step; }
-  .stage > * { animation: linear both; animation-timeline: --step; animation-range: entry 70% entry 125%; }
+  /* All done soon after the picture is fully in view, which is where Next leaves it on a small screen */
+  .stage > * { animation: linear both; animation-timeline: --step; animation-range: entry 50% entry 110%; }
   .stage .shade { animation-name: fade; }
   .stage .panel { animation-name: from-right; }
   .stage .middle { animation-name: pop; }
-  .stage .zoom { animation-name: zoom-in; animation-range: entry 60% entry 150%; }
-  .stage .after { animation-name: wipe; animation-range: entry 60% entry 110%; }
-  .stage .cursor { animation-name: drag; animation-range: entry 60% entry 110%; }
-  .stage .after ~ :is(.shade, .panel) { animation-range: entry 115% entry 150%; }
+  .stage .zoom { animation-name: zoom-in; animation-range: entry 40% entry 115%; }
+  .stage .after { animation-name: wipe; animation-range: entry 40% entry 75%; }
+  .stage .cursor { animation-name: drag; animation-range: entry 40% entry 75%; }
+  .stage .after ~ :is(.shade, .panel) { animation-range: entry 80% entry 115%; }
 
   /* A stuck card doesn't move, so its place in the scroll comes from the card itself */
-  @media (min-width: 60rem) and (min-height: 42rem) {
+  @media (min-width: 60rem) and (min-height: 44rem) {
     .steps li { view-timeline: --step; }
     .stage { view-timeline: none; }
+    .stage > * { animation-range: entry 70% entry 125%; }
+    .stage .zoom { animation-range: entry 60% entry 150%; }
+    .stage :is(.after, .cursor) { animation-range: entry 60% entry 110%; }
+    .stage .after ~ :is(.shade, .panel) { animation-range: entry 115% entry 150%; }
   }
 }
 
@@ -312,6 +326,7 @@ html { scroll-behavior: smooth; }
   <section id="how">
     <h2>How to use Yearly</h2>
     <p class="lead">Six things to know, and you'll have seen most of it.</p>
+    <div>
     <ol class="steps">
       <li style="--i: 0">
         <div>
@@ -399,6 +414,12 @@ html { scroll-behavior: smooth; }
         </div>
       </li>
     </ol>
+    <nav class="steps-nav" aria-label="How-to steps" hidden>
+      <button type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>Previous</button>
+      <span role="status"></span>
+      <button type="button">Next<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>
+    </nav>
+    </div>
   </section>
 
   <section>
@@ -481,6 +502,7 @@ html { scroll-behavior: smooth; }
     © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</span>
   <span><a href="https://github.com/adrianoBP/yearly">GitHub</a> · <a href="/privacy-policy">Privacy policy</a> · <a href="/terms">Terms</a></span>
 </footer>
+<script src="/about.js" type="module"></script>
 </body>
 
 </html>
