@@ -51,6 +51,8 @@
       shows in your calendar. It also uses a hidden
       app folder in your Google Drive to sync your Yearly settings between devices, and cannot see your other Drive
       files. Your data is never sold or used for advertising.</p>
+    <p>Yearly sets no cookies. It counts how many devices sign in and use it, and only if you allow it, from which
+      country, on what kind of device and with which features. Only totals are kept.</p>
     <p>Read the full <a href="/privacy-policy">Yearly privacy policy</a>.</p>
   </section>
 </main>
@@ -61,5 +63,9 @@
     <a href="https://github.com/sponsors/adrianoBP" target="_blank" rel="noopener">Sponsor on GitHub</a> ·
     <a href="https://ko-fi.com/adrianobp" target="_blank" rel="noopener">Tip on Ko-fi</a> ·
     <a href="/privacy-policy">Privacy policy</a>
+    @if (statistics.available && statistics.answer()) {
+      · <button class="link"
+              (click)="statistics.setAnswer(null)">Statistics choice</button>
+    }
   </span>
 </footer>

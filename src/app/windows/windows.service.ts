@@ -1,6 +1,7 @@
 import { ApplicationRef, Injectable, signal } from '@angular/core';
 import { withViewTransition } from '../view-transition';
 import { pushBackStep } from '../back-steps';
+import { StatisticsService } from '../services/statistics.service';
 import { EventsListParameters } from './events-list/events-list.component';
 import { EditEventParameters } from './event-edit/event-edit.component';
 import { LeavePlannerParameters } from './leave-planner/leave-planner.component';
@@ -34,7 +35,10 @@ interface Window {
 
 @Injectable()
 export class WindowsService {
-  constructor(private appRef: ApplicationRef) {}
+  constructor(
+    private appRef: ApplicationRef,
+    private statistics: StatisticsService
+  ) {}
 
   /** A signal, so whatever draws the windows (OnPush) redraws when one opens or closes */
   private queue = signal<Window[]>([]);
@@ -69,6 +73,7 @@ export class WindowsService {
     };
 
     this.queue.update((queue) => [...queue, window]);
+    this.statistics.count(type);
   }
 
   /** Puts another window in the top one's place; its back step stays, as closing one and opening another would race */

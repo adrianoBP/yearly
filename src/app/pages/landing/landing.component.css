@@ -118,8 +118,14 @@ h1 {
   color: var(--text-muted);
 }
 
-.footer a {
+.footer a,
+.footer .link {
   color: var(--text-muted);
+}
+
+.footer .link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 @media (max-width: 768px) {

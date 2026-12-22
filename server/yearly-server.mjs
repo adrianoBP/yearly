@@ -1,8 +1,10 @@
-// Yearly server: two small jobs for the Yearly web app, no dependencies (Node 18+).
+// Yearly server: a few small jobs for the Yearly web app, no dependencies (Node 18+).
 //
 // 1. Pass-through: forwards GET requests to free APIs that browsers can't call directly (no CORS).
 //    It stores and logs nothing; each user's own key travels in their request.
 //      GET /<host>/<path>?<query>   e.g. /api.football-data.org/v4/matches?dateFrom=2026-11-28&dateTo=2026-11-28
+//    Needs the device's sign-in (X-Yearly-Session, see 3) when sign-ins are set up, so a bot farm can't get this
+//    server blocked by those APIs.
 //
 // 2. Notifications: each device sends the alerts the app worked out for the next few days; each one goes out
 //    as a Web Push notification when due, then is deleted. No API keys reach this server.
@@ -23,10 +25,19 @@
 //      POST /auth/logout    Authorization: Bearer <session>; revokes the refresh token at Google and forgets it
 //    Needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET; without them these answer 503 and the app signs in for an hour.
 //
+// 4. Statistics, for the owner. Only totals per day and month are kept: no IP address, no user agent, nothing that ties
+//    a visit to a device or a person. How a device answered the app's question travels as ?stats=yes or ?stats=no:
+//      /auth/token, /auth/refresh   count the device as new or active, from the sign-ins kept anyway (3), unless it said
+//                                   no; its country and type are looked at only if it said yes
+//      POST /stats/<name>           a landing page visit or a feature opened; the app sends these only after a yes
+//    Countries come from DB-IP's free list, countries.csv next to this file (install.sh downloads it); without it
+//    they're unknown. The dashboard is on its own port (PORT + 1), which Apache doesn't pass on: see README.md.
+//
 // Run: PORT=8787 ALLOWED_ORIGINS=https://your-yearly-domain DATA_DIR=/var/lib/yearly node yearly-server.mjs
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { isIP } from 'node:net';
 import path from 'node:path';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -82,6 +93,187 @@ export function network(ip, prefix = 64) {
 function dropOldest(table, field) {
   const oldest = Object.keys(table).reduce((a, b) => (table[a][field] <= table[b][field] ? a : b));
   delete table[oldest];
+}
+
+// ---- Statistics ----
+
+/** DB-IP's rows (first address, last address, country) as one Buffer; null when it isn't installed */
+export function loadCountries(file = new URL('countries.csv', import.meta.url)) {
+  try {
+    return fs.readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/** An address as a number that sorts like DB-IP's list: IPv4 first, then IPv6 */
+function addressNumber(ip) {
+  if (!ip.includes(':')) return BigInt(ip.split('.').reduce((sum, part) => sum * 256 + Number(part), 0));
+  const groups = network(ip, 128).split('::')[0].split(':');
+  return 2n ** 32n + BigInt(`0x${groups.map((group) => group.padStart(4, '0')).join('')}`);
+}
+
+/** The address's country code, ZZ when unknown; the list has a row for every address, so the last row starting at or before it is its own */
+export function countryOf(ip, countries) {
+  const address = ip.replace(/^::ffff:(?=.*\.)/, '');
+  if (!countries?.length || !isIP(address)) return 'ZZ';
+  const target = addressNumber(address);
+  // Binary search between two row starts; low's row always starts at or before the address
+  let low = 0;
+  let high = countries.length;
+  while (true) {
+    const middle = (low + high) >> 1;
+    let row = countries.lastIndexOf('\n', middle - 1) + 1;
+    if (row <= low) row = countries.indexOf('\n', middle) + 1 || high;
+    if (row >= high) break;
+    if (addressNumber(countries.toString('latin1', row, countries.indexOf(',', row))) <= target) low = row;
+    else high = row;
+  }
+  const code = countries.toString('latin1', low, low + 100).split(/[,\r\n]/)[2] ?? '';
+  return /^[A-Z]{2}$/.test(code) ? code : 'ZZ';
+}
+
+/** The order matters: Edge, Opera and Samsung's browser also say Chrome, everyone says Safari, Android says Linux */
+const SYSTEMS = [['Android', /Android/], ['iPhone', /iPhone/], ['iPad', /iPad/], ['Windows', /Windows/], ['ChromeOS', /CrOS/], ['Mac', /Macintosh/], ['Linux', /Linux/]];
+const BROWSERS = [['Edge', /Edg/], ['Opera', /OPR\//], ['Samsung Internet', /SamsungBrowser/], ['Firefox', /Firefox|FxiOS/], ['Chrome', /Chrome|CriOS/], ['Safari', /Safari/]];
+
+/** "Android, Chrome" from a user agent. An iPad usually says it's a Mac */
+export function deviceType(userAgent = '') {
+  const name = (list) => list.find(([, pattern]) => pattern.test(userAgent))?.[0] ?? 'Other';
+  return `${name(SYSTEMS)}, ${name(BROWSERS)}`;
+}
+
+/** What the app may count besides sign-ins, by name in /stats/<name>, with the dashboard's label */
+const FEATURE_NAMES = {
+  'list-events': 'Day panel',
+  'edit-event': 'Event details',
+  task: 'Task details',
+  search: 'Search',
+  'leave-planner': 'Leave planner',
+  'year-review': 'Year in review',
+  'route-map': 'Where to be (map)',
+};
+
+const total = (counts) => Object.values(counts).reduce((sum, count) => sum + count, 0);
+const formatDate = (period, options) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(period));
+
+/**
+ * Counts over time as columns, like the app's own (src/app/shared/charts), or as a smooth line over a fading area.
+ * Hovering a day or month shows its value in the corner; days still to come stay empty.
+ */
+function timeChart(title, points, asLine = false) {
+  const known = points.filter((point) => !point.future);
+  const peak = Math.max(...known.map((point) => point.value));
+  const peakIndex = known.findIndex((point) => point.value === peak);
+  const height = (value) => (peak ? (value / peak) * 100 : 0);
+  // Each point sits in the middle of its column; flat tangents keep the curve from passing the values
+  const curve = known
+    .map(({ value }, i) => (i ? `C${i} ${100 - height(known[i - 1].value)} ${i} ${100 - height(value)} ` : 'M') + `${i + 0.5} ${100 - height(value)}`)
+    .join('');
+  const line = `<svg viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a78d6" stop-opacity="0.35"/><stop offset="1" stop-color="#2a78d6" stop-opacity="0"/></linearGradient></defs><path d="${curve}V100H0.5Z" fill="url(#fade)"/><path class="stroke" d="${curve}"/></svg>`;
+  const column = ({ name, tick, value, future }, i) => {
+    if (future) return `<div class="column"><div class="track"></div><span class="tick">${tick}</span></div>`;
+    const label = peak && i === peakIndex ? `<span class="peak">${value}</span>` : '';
+    const mark = asLine ? `<div class="dot${i === known.length - 1 ? ' last' : ''}"></div>` : '<div class="bar"></div>';
+    return `<div class="column"><div class="track"><div class="stack" style="height:${height(value)}%">${label}${mark}</div></div><span class="tick">${tick}</span><span class="tip"><b>${value}</b> ${name}</span></div>`;
+  };
+  return `<figure class="card"><figcaption>${title}</figcaption>
+<div class="plot${asLine ? ' line' : ''}" role="img" aria-label="${title}. ${known.map((point) => `${point.name}: ${point.value}`).join(', ')}">${asLine ? line : ''}<div class="columns">${points.map(column).join('')}</div></div></figure>`;
+}
+
+/** The biggest counts as bars, the rest added up in one */
+function rowChart(title, note, counts, name) {
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([key, value]) => [name(key), value]);
+  const rows = sorted.length > 10 ? [...sorted.slice(0, 9), ['All others', sorted.slice(9).reduce((sum, row) => sum + row[1], 0)]] : sorted;
+  const peak = Math.max(...rows.map((row) => row[1]));
+  return `<figure class="card"><figcaption>${title}</figcaption><p class="muted">${note}</p><ul class="rows">${rows
+    .map(([label, value]) => `<li><span>${label}</span><span class="row-track"><span class="bar" style="width:${(value / peak) * 85}%"></span>${value}</span></li>`)
+    .join('')}</ul></figure>`;
+}
+
+/** The dashboard for one month ("2026-12"; the latest when not given or unknown) */
+export function dashboardPage(stats, wanted, today) {
+  const months = Object.keys(stats).filter((period) => period.length === 7).sort();
+  const month = months.includes(wanted) ? wanted : months.at(-1);
+  const monthName = (period) => formatDate(period, { month: 'long', year: 'numeric' });
+  let content = '<p class="card">Nothing counted yet. The first sign-in shows up here.</p>';
+  let picker = '';
+  if (month) {
+    const [previous, next] = [months[months.indexOf(month) - 1], months[months.indexOf(month) + 1]];
+    const link = (period, arrow, label) => (period ? `<a class="btn" href="?month=${period}" aria-label="${label}">${arrow}</a>` : `<span class="btn off">${arrow}</span>`);
+    picker = `<nav>${link(previous, '‹', 'Earlier month')}<strong>${monthName(month)}</strong>${link(next, '›', 'Later month')}</nav>`;
+
+    const totals = stats[month];
+    const tile = (label, field) =>
+      `<div class="card tile"><span>${label}</span><strong>${totals[field].toLocaleString('en-GB')}</strong><span class="muted">${
+        previous ? `${stats[previous][field].toLocaleString('en-GB')} in ${monthName(previous)}` : 'First month'
+      }</span></div>`;
+    const days = Array.from({ length: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+    const daily = (field) =>
+      days.map((day, i) => ({ name: formatDate(day, { weekday: 'short', day: 'numeric', month: 'short' }), tick: i % 7 ? '' : i + 1, value: stats[day]?.[field] ?? 0, future: day > today }));
+    const monthly = (field) => months.slice(-12).map((period) => ({ name: monthName(period), tick: formatDate(period, { month: 'short' }), value: stats[period][field] }));
+    const country = new Intl.DisplayNames('en', { type: 'region' });
+    const agreed = `From the ${total(totals.devices)} of ${totals.active} active devices that allowed it`;
+    content = `<section class="tiles">${tile('Active devices', 'active')}${tile('New devices', 'new')}${tile('Landing page visits', 'visits')}<div class="card tile"><span>Active today</span><strong>${(
+      stats[today]?.active ?? 0
+    ).toLocaleString('en-GB')}</strong><span class="muted">${formatDate(today, { day: 'numeric', month: 'long' })}</span></div></section>
+<h2>Day by day</h2><section class="wide">${timeChart('Active devices', daily('active'), true)}${timeChart('New devices', daily('new'))}${timeChart('Landing page visits', daily('visits'))}</section>
+<h2>Who and what</h2><section>${rowChart('Countries', agreed, totals.countries, (code) => (code === 'ZZ' ? 'Unknown' : country.of(code)))}${rowChart('Devices', agreed, totals.devices, (device) => device)}${rowChart('Features', 'Counted at most once a day per device that allowed it', totals.features, (name) => FEATURE_NAMES[name] ?? name)}</section>
+<h2>Month by month</h2><section>${timeChart('Active devices', monthly('active'), true)}${timeChart('New devices', monthly('new'))}${timeChart('Landing page visits', monthly('visits'))}</section>`;
+  }
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Yearly statistics</title><style>
+:root { color-scheme: light; --text: #111827; --muted: #6b7280; --border: #e4e7ec; --series: #2a78d6; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { max-width: 76rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; font: 15px/1.4 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--text); background: #f6f7f9; }
+header, nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+header { justify-content: space-between; margin-bottom: 1.25rem; }
+nav strong { min-width: 9.5rem; text-align: center; }
+h1 { font-size: 1.5rem; letter-spacing: -0.03em; }
+h2 { margin: 1.75rem 0 0.75rem; font-size: 1.05rem; }
+.muted, footer { font-size: 0.8rem; color: var(--muted); }
+.btn { display: grid; place-items: center; width: 2rem; height: 2rem; color: inherit; text-decoration: none; background: #fff; border: 1px solid var(--border); border-radius: 8px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+a.btn:hover { transform: translateY(-1px); }
+a.btn:active { transform: scale(0.94); }
+.off { opacity: 0.4; }
+section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; }
+.wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.card { position: relative; padding: 1rem 1.1rem; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+.tile { display: flex; flex-direction: column; }
+.tile strong { font-size: 2rem; line-height: 1.25; letter-spacing: -0.03em; }
+figcaption { font-size: 0.9rem; font-weight: 600; }
+.plot { display: grid; }
+.plot > * { grid-area: 1 / 1; }
+.columns { display: flex; height: 10rem; }
+/* The line fills the columns' tracks: below the peak label's room, above the tick labels */
+svg { width: 100%; height: calc(10rem - 2.5rem - 1px); margin-top: 1.4rem; overflow: visible; animation: reveal 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.stroke { fill: none; stroke: var(--series); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.dot { position: absolute; top: -5px; width: 10px; height: 10px; background: var(--series); border: 2px solid #fff; border-radius: 50%; opacity: 0; }
+.dot.last, .column:hover .dot { opacity: 1; }
+.line .peak { bottom: calc(100% + 0.35rem); }
+.line .column:hover .track { background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat; }
+.column { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.track { display: flex; flex: 1; align-items: flex-end; justify-content: center; padding-top: 1.4rem; border-bottom: 1px solid var(--border); }
+.stack { position: relative; display: flex; justify-content: center; width: min(100% - 2px, 24px); }
+.bar { background: var(--series); transition: background-color 0.15s; }
+.column .bar { width: 100%; border-radius: 4px 4px 0 0; transform-origin: bottom; animation: up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.peak { position: absolute; bottom: calc(100% + 0.1rem); font-size: 0.72rem; font-weight: 600; }
+.tick { height: 1.1rem; font-size: 0.68rem; text-align: center; white-space: nowrap; color: var(--muted); }
+.tip { position: absolute; top: 0.7rem; right: 0.8rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; color: #fff; background: rgb(17 24 39 / 0.92); border-radius: 6px; opacity: 0; pointer-events: none; }
+.column:hover .tip { opacity: 1; }
+:is(.column, .rows li):hover .bar { background: #1c5cab; }
+.rows { display: grid; gap: 0.35rem; margin-top: 0.6rem; font-size: 0.82rem; list-style: none; }
+.rows li { display: grid; grid-template-columns: 9rem 1fr; align-items: center; gap: 0.6rem; }
+.row-track { display: flex; align-items: center; gap: 0.4rem; }
+.rows .bar { height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; transform-origin: left; animation: right 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+footer { margin-top: 1.75rem; }
+@keyframes up { from { transform: scaleY(0); } }
+@keyframes reveal { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
+@keyframes right { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style></head><body><header><h1>Yearly statistics</h1>${picker}</header><main>${content}</main>
+<footer>A phone and a laptop count as two devices, and signing in again counts as new. Devices that said no aren't counted at all, and
+visits only count once a day per browser that allowed it. Days are in UTC. IP geolocation by <a href="https://db-ip.com">DB-IP</a>.</footer></body></html>`;
 }
 
 // ---- Pass-through ----
@@ -287,6 +479,7 @@ export function createServer({
   now = Date.now,
   google = { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET },
   googleRequest = googleTokenRequest,
+  countries = loadCountries(),
 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const vapid = loadVapid(dataDir);
@@ -299,12 +492,15 @@ export function createServer({
   };
   const devicesFile = path.join(dataDir, 'devices.json');
   const devices = readJson(devicesFile);
-  /** sha256(session secret) → { sealed refresh token, usedAt } */
+  /** sha256(session secret) → { sealed refresh token, usedAt, detailedAt? (country and type last counted) } */
   const sessionsFile = path.join(dataDir, 'sessions.json');
   const sessions = readJson(sessionsFile);
+  /** "2026-12-22" and "2026-12" → totals only (see count). Well under 1 MB a year, so all are kept */
+  const statsFile = path.join(dataDir, 'stats.json');
+  const stats = readJson(statsFile);
   // A new device or sign-in is written at once, so a crash never loses it; other changes wait for the next tick
   // (flush), so a busy server doesn't rewrite every file on every request
-  const unsaved = { devices: false, sessions: false };
+  const unsaved = { devices: false, sessions: false, stats: false };
   const save = () => {
     unsaved.devices = false;
     writeJson(devicesFile, devices);
@@ -316,6 +512,36 @@ export function createServer({
   const flush = () => {
     if (unsaved.devices) save();
     if (unsaved.sessions) saveSessions();
+    if (unsaved.stats) {
+      unsaved.stats = false;
+      writeJson(statsFile, stats);
+    }
+  };
+  const isoDate = () => new Date(now()).toISOString().slice(0, 10);
+  const increase = (counts, key) => (counts[key] = (counts[key] ?? 0) + 1);
+  /** Adds to today's and this month's totals, leaving out a period that `since` (when it was last counted) is already in */
+  const count = (since, add) => {
+    for (const period of [isoDate(), isoDate().slice(0, 7)]) {
+      if (since !== undefined && new Date(since).toISOString().startsWith(period)) continue;
+      add((stats[period] ??= { active: 0, new: 0, visits: 0, countries: {}, devices: {}, features: {} }));
+      unsaved.stats = true;
+    }
+  };
+  /** Counts a signed-in device's use, as far as its answer allows; call before its usedAt changes */
+  const countDevice = (req, ip, session, isNew) => {
+    const answer = new URLSearchParams(req.url.split('?')[1]).get('stats');
+    if (answer === 'no') return;
+    count(isNew ? undefined : session.usedAt, (totals) => {
+      totals.active++;
+      if (isNew) totals.new++;
+    });
+    if (answer !== 'yes') return;
+    // On its own date, as a device may say yes after it was already counted as active
+    count(session.detailedAt, (totals) => {
+      increase(totals.countries, countryOf(ip, countries));
+      increase(totals.devices, deviceType(req.headers['user-agent']));
+    });
+    session.detailedAt = now();
   };
   const keepsSignIns = !!(google.clientId && google.clientSecret);
   /** The sha256 key of the signed-in session the request names in X-Yearly-Session, or null */
@@ -455,7 +681,7 @@ export function createServer({
     return end(res, 405);
   }
 
-  async function auth(req, res, pathname, origin, net) {
+  async function auth(req, res, pathname, origin, net, ip) {
     if (req.method !== 'POST') return end(res, 405);
     if (!google.clientId || !google.clientSecret) return end(res, 503, { error: 'not_configured' });
     const client = { client_id: google.clientId, client_secret: google.clientSecret };
@@ -491,6 +717,7 @@ export function createServer({
       // Full: the device that went longest without opening Yearly signs in again next time
       if (Object.keys(sessions).length >= MAX_SESSIONS) dropOldest(sessions, 'usedAt');
       sessions[sha256(session).toString('hex')] = { sealed: sealToken(answer.body.refresh_token, session), usedAt: now() };
+      countDevice(req, ip, sessions[sha256(session).toString('hex')], true);
       saveSessions();
       return end(res, 200, { session, accessToken: answer.body.access_token, expiresIn: answer.body.expires_in });
     }
@@ -515,6 +742,7 @@ export function createServer({
         return end(res, 401);
       }
       if (answer.status !== 200) return end(res, 502);
+      countDevice(req, ip, sessions[key], false);
       sessions[key].usedAt = now();
       unsaved.sessions = true;
       return end(res, 200, { accessToken: answer.body.access_token, expiresIn: answer.body.expires_in });
@@ -532,6 +760,20 @@ export function createServer({
     return end(res, 404);
   }
 
+  function countFeature(req, res, name, net) {
+    if (req.method !== 'POST') return end(res, 405);
+    if (name === 'visit') {
+      // Nobody is signed in yet, so one network may only add so many a day
+      if (!mayAdd(`visits ${net}`)) return end(res, 429);
+      count(undefined, (totals) => totals.visits++);
+    } else {
+      if (!Object.hasOwn(FEATURE_NAMES, name)) return end(res, 404);
+      if (keepsSignIns && !signedIn(req)) return end(res, 401);
+      count(undefined, (totals) => increase(totals.features, name));
+    }
+    return end(res, 204);
+  }
+
   async function handle(req, res) {
     const origin = req.headers.origin ?? '';
     if (origins.includes(origin)) {
@@ -547,7 +789,8 @@ export function createServer({
     const pathname = (req.url ?? '').split('?')[0];
     const isPush = pathname.startsWith('/push/');
     const isAuth = pathname.startsWith('/auth/');
-    if (!isPush && !isAuth && req.method !== 'GET') return end(res, 405);
+    const isStats = pathname.startsWith('/stats/');
+    if (!isPush && !isAuth && !isStats && req.method !== 'GET') return end(res, 405);
     if (!origins.includes(origin)) return end(res, 403);
 
     // Behind Apache every request comes from this machine; Apache adds the visitor's address last in X-Forwarded-For
@@ -555,11 +798,14 @@ export function createServer({
     const ip = (local && req.headers['x-forwarded-for']?.split(',').pop()?.trim()) || req.socket.remoteAddress || '';
     const net = network(ip);
     const wide = network(ip, 48);
-    const count = (key) => hits.set(key, (hits.get(key) ?? 0) + 1).get(key);
-    if (count(net) > RATE_LIMIT || (wide !== net && count(wide) > WIDE_RATE_LIMIT)) return end(res, 429);
+    const hit = (key) => hits.set(key, (hits.get(key) ?? 0) + 1).get(key);
+    if (hit(net) > RATE_LIMIT || (wide !== net && hit(wide) > WIDE_RATE_LIMIT)) return end(res, 429);
 
-    if (isAuth) return auth(req, res, pathname, origin, net);
-    return isPush ? push(req, res, pathname, net) : passThrough(req, res);
+    if (isAuth) return auth(req, res, pathname, origin, net, ip);
+    if (isPush) return push(req, res, pathname, net);
+    if (isStats) return countFeature(req, res, pathname.slice('/stats/'.length), net);
+    if (upstreamUrl(req.url ?? '') && keepsSignIns && !signedIn(req)) return end(res, 401, { message: 'Sign in to Yearly again.' });
+    return passThrough(req, res);
   }
 
   // A mistake in one request (or a full disk) answers 500 instead of stopping the server for everyone
@@ -571,11 +817,23 @@ export function createServer({
     })
   );
 
-  return { server, tick, flush, vapid, devices: () => devices, sessions: () => sessions };
+  /** The owner's dashboard: listen on this machine only, and never through Apache */
+  const dashboard = http.createServer((req, res) => {
+    // Another site can point its own name at this machine and read the page through the owner's browser; the name gives it away
+    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')) return end(res, 403);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    });
+    res.end(dashboardPage(stats, new URLSearchParams(req.url.split('?')[1]).get('month'), isoDate()));
+  });
+
+  return { server, dashboard, tick, flush, vapid, devices: () => devices, sessions: () => sessions, stats: () => stats };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
-  const { server, tick, flush } = createServer();
+  const { server, dashboard, tick, flush } = createServer();
   setInterval(tick, 30_000);
   // systemd stops the service with SIGTERM (each deploy restarts it); Ctrl+C locally. Changes since the last tick are kept
   for (const signal of ['SIGTERM', 'SIGINT'])
@@ -585,4 +843,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
     });
   // Local only: visitors come through Apache, with HTTPS
   server.listen(PORT, '127.0.0.1', () => console.log(`Yearly server on :${PORT} for ${ALLOWED_ORIGINS.join(', ')}, data in ${path.resolve(DATA_DIR)}`));
+  // The app matters more than its statistics: a port already in use only costs the dashboard
+  dashboard.on('error', (error) => console.error('No dashboard:', error.message));
+  dashboard.listen(PORT + 1, '127.0.0.1', () => console.log(`Dashboard on http://localhost:${PORT + 1}`));
 }

@@ -188,6 +188,9 @@ Weather (Open-Meteo), places (OpenStreetMap) and bank holidays (Nager.Date) need
   being stored or logged.
 - With notifications on, the Yearly server keeps each upcoming alert (event title, time, short message) until it's
   sent, then deletes it. Logging out or turning notifications off deletes the device.
+- The Yearly server counts how many devices sign in and are used each day and month. Countries, device types, landing page
+  visits and features used are counted only on devices that allow it: the app asks once. It keeps only totals and sets no
+  cookies. IP geolocation by [DB-IP](https://db-ip.com).
 
 The full privacy policy is in the app at `/privacy-policy`.
 

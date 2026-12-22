@@ -23,6 +23,7 @@ import { pushBackStep } from '../../back-steps';
 import { DatePickerComponent } from '../../shared/date-picker/date-picker.component';
 import { SyncService } from '../../services/sync.service';
 import { FeaturesService } from '../../services/features.service';
+import { StatisticsService } from '../../services/statistics.service';
 import { YearReviewParameters } from '../../windows/year-review/year-review.component';
 import { SearchCommand, SearchComponent } from './search/search.component';
 import { CountdownsService } from '../../services/countdowns.service';
@@ -105,7 +106,8 @@ export class HomeComponent {
     public countdowns: CountdownsService,
     private router: Router,
     private notifications: NotificationsService,
-    private weatherService: WeatherService
+    private weatherService: WeatherService,
+    private statistics: StatisticsService
   ) {
     this.buildMonths();
   }
@@ -633,6 +635,7 @@ export class HomeComponent {
     ];
     const span = years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : String(years[0] ?? this.year);
     this.search?.open(events, commands, span);
+    this.statistics.count('search');
   }
 
   // ---- Countdowns ----

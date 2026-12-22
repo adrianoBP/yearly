@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { PINS_KEY } from '../../features/countdowns';
 import { HTTPRequestType, HttpService } from '../api/http.service';
+import { StatisticsService } from '../statistics.service';
 import { UtilService } from '../util.service';
 
 interface TokenDetails {
@@ -45,7 +46,8 @@ export class GoogleAuthService {
 
   constructor(
     private httpService: HttpService,
-    private utilService: UtilService
+    private utilService: UtilService,
+    private statistics: StatisticsService
   ) {
     // Calendar details left by the removed "Ask your calendar" chat
     localStorage.removeItem('askThread');
@@ -95,6 +97,12 @@ export class GoogleAuthService {
     return new Promise<never>(() => {}); // The page is leaving
   }
 
+  /** The server counts devices as they sign in and renew, as far as this one's answer allows */
+  private counted(path: string) {
+    const answer = this.statistics.answer();
+    return `${this.utilService.serverUrl}${path}${answer ? `?stats=${answer}` : ''}`;
+  }
+
   /** Finishes a sign-in that Google redirected back from; runs before the first page is chosen (app.config.ts) */
   async completeSignIn(): Promise<void> {
     const query = new URLSearchParams(location.search);
@@ -120,7 +128,7 @@ export class GoogleAuthService {
       if (code == null) {
         this.saveToken(answer.get('access_token') ?? '', Number(answer.get('expires_in')));
       } else {
-        const response = await fetch(`${this.utilService.serverUrl}/auth/token`, {
+        const response = await fetch(this.counted('/auth/token'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code, redirectUri: `${location.origin}/`, codeVerifier: pending.verifier }),
@@ -149,7 +157,7 @@ export class GoogleAuthService {
 
   private async renewToken(): Promise<void> {
     if (this.session == null) return this.signIn();
-    const response = await fetch(`${this.utilService.serverUrl}/auth/refresh`, {
+    const response = await fetch(this.counted('/auth/refresh'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.session}` },
       // Woken from sleep, a dead connection can hang for good, and every request waits on this one renewal

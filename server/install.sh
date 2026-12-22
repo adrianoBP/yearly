@@ -40,7 +40,7 @@ if [ "$("$NODE" -p 'process.versions.node.split(".")[0]')" -lt 18 ]; then
   exit 1
 fi
 
-# 1. The server, as a service; its keys, devices and sign-in sessions live in /var/lib/yearly
+# 1. The server, as a service; its keys, devices, sign-in sessions and statistics live in /var/lib/yearly
 install -D -m 644 "$(dirname "$0")/yearly-server.mjs" /opt/yearly/yearly-server.mjs
 # Google's client ID and secret, for keeping users signed in: a google.env next to this script (GOOGLE_CLIENT_ID=...
 # and GOOGLE_CLIENT_SECRET=... lines) replaces the saved one, readable by root only; without either, sign-ins last an hour
@@ -48,6 +48,16 @@ if [ -f "$(dirname "$0")/google.env" ]; then
   install -D -m 600 "$(dirname "$0")/google.env" /etc/yearly/google.env
   rm -f "$(dirname "$0")/google.env"
 fi
+# Which country an address is in, for the statistics: DB-IP's free monthly list (CC BY 4.0). Without it, countries are unknown
+"$NODE" -e "
+  const url = 'https://download.db-ip.com/free/dbip-country-lite-' + new Date().toISOString().slice(0, 7) + '.csv.gz';
+  fetch(url).then(async (answer) => {
+    if (!answer.ok) throw answer.status;
+    const list = zlib.gunzipSync(Buffer.from(await answer.arrayBuffer()));
+    if (!list.toString('latin1', 0, 8).startsWith('0.0.0.0,')) throw 'unexpected contents';
+    fs.writeFileSync('/opt/yearly/countries.csv', list, { mode: 0o644 });
+  }).catch((error) => { console.error(error); process.exit(1); });
+" || echo "Couldn't download the country list; keeping the one from before, if any." >&2
 systemctl disable --now yearly-proxy.service 2>/dev/null || true # the older pass-through-only service, if set up
 cat > /etc/systemd/system/yearly.service <<EOF
 [Unit]

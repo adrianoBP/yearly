@@ -172,9 +172,11 @@ describe('IntegrationsService', () => {
 
     serverUrl = 'https://proxy.example';
     expect(service.canUse('footballdata')).toBe(true);
+    localStorage.setItem('googleSession', 's');
     const viaServer = service.request('footballdata', 'https://api.football-data.org/v4/matches', { headers: { 'X-Auth-Token': 't' } });
     const req = http.expectOne('https://proxy.example/api.football-data.org/v4/matches');
     expect(req.request.headers.get('X-Auth-Token')).toBe('t');
+    expect(req.request.headers.get('X-Yearly-Session')).toBe('s');
     req.flush({ matches: [] });
     expect(await viaServer).toEqual({ matches: [] });
   });

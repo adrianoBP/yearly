@@ -1,1 +1,17 @@
 <router-outlet></router-outlet>
+@if (statistics.available && statistics.answer() === null) {
+  <!-- Both answers look the same, and nothing is counted in detail until one is given -->
+  <section class="ask"
+           aria-labelledby="ask-title">
+    <h2 id="ask-title">Can Yearly count how it's used?</h2>
+    <p>If you allow it, this device's country, its type and the features it opens are added to totals on Yearly's own
+      server. Only the totals are kept. You can change your mind at any time.
+      <a href="/privacy-policy">Privacy policy</a></p>
+    <div>
+      <button class="btn"
+              (click)="statistics.setAnswer('no')">No thanks</button>
+      <button class="btn"
+              (click)="statistics.setAnswer('yes')">Allow</button>
+    </div>
+  </section>
+}

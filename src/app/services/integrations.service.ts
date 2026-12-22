@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Subject, lastValueFrom, timeout } from 'rxjs';
+import { GoogleAuthService } from './google/auth.service';
 import { PROVIDERS, ProviderId, periodKey, periodResetDate } from './integrations';
 import { KeyMap, SyncFile, UsageEntry, UsageMap } from './sync';
 import { UtilService } from './util.service';
@@ -147,13 +148,16 @@ export class IntegrationsService {
 
   /** Goes straight to the service, or through the Yearly pass-through when the browser can't reach it */
   private async send<T>(id: ProviderId, url: string, options: RequestOptions): Promise<T> {
-    const request = (target: string) =>
+    const request = (target: string, headers = options.headers) =>
       lastValueFrom(
-        options.body === undefined
-          ? this.http.get<T>(target, { headers: options.headers })
-          : this.http.post<T>(target, options.body, { headers: options.headers })
+        options.body === undefined ? this.http.get<T>(target, { headers }) : this.http.post<T>(target, options.body, { headers })
       );
-    const viaServer = () => request(`${this.utilService.serverUrl}/${url.replace(/^https:\/\//, '')}`);
+    const viaServer = () => {
+      // The server only forwards for signed-in devices, so bots can't use it
+      const session = localStorage.getItem(GoogleAuthService.SESSION_KEY);
+      const headers = { ...options.headers, ...(session && { 'X-Yearly-Session': session }) };
+      return request(`${this.utilService.serverUrl}/${url.replace(/^https:\/\//, '')}`, headers);
+    };
     const server = this.provider(id).server;
     if (server === 'always') {
       if (!this.utilService.serverUrl) throw "Needs the Yearly server, which isn't set up.";

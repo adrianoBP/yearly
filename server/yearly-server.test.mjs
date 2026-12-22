@@ -1,11 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanAlerts, createServer, encrypt, network, openToken, sealToken, upstreamUrl, validSubscription, vapidAuthorization } from './yearly-server.mjs';
+import {
+  cleanAlerts,
+  countryOf,
+  createServer,
+  dashboardPage,
+  deviceType,
+  encrypt,
+  network,
+  openToken,
+  sealToken,
+  upstreamUrl,
+  validSubscription,
+  vapidAuthorization,
+} from './yearly-server.mjs';
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'yearly-'));
 const ORIGIN = 'http://localhost:4200';
@@ -25,6 +39,7 @@ async function start({ google = { clientId: 'id', clientSecret: 'secret' } } = {
       return subscription.endpoint.endsWith('gone') ? 410 : 201;
     },
     google,
+    countries: COUNTRIES,
     // A fake Google: codes "good" and "noRefresh" succeed, refresh token "revoked" is refused
     googleRequest: async (url, params) => {
       googleCalls.push({ url, params });
@@ -55,6 +70,11 @@ async function start({ google = { clientId: 'id', clientSecret: 'secret' } } = {
 }
 
 const VERIFIER = 'v'.repeat(43);
+/** Rows as in DB-IP's list: every address has one */
+const COUNTRIES = Buffer.from(
+  ['0.0.0.0,0.255.255.255,ZZ', '1.0.0.0,1.0.0.255,AU', '1.0.1.0,81.1.255.255,CN', '81.2.0.0,81.2.255.255,GB', '81.3.0.0,255.255.255.255,US',
+    '::,2001:db7:ffff:ffff:ffff:ffff:ffff:ffff,ZZ', '2001:db8::,2001:db8:0:0:ffff:ffff:ffff:ffff,IT', '2001:db8:0:1::,ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,FR'].join('\n') + '\n'
+);
 
 const subscription = (endpoint = 'https://fcm.googleapis.com/fcm/send/abc') => ({
   endpoint,
@@ -382,6 +402,116 @@ test("ids named like Object.prototype's members are ordinary ids", async () => {
       assert.equal((await call('DELETE', `/push/devices/${id}`, { token: PUT.token })).status, 204);
     }
     assert.deepEqual(Object.keys(app.devices()), []);
+  } finally {
+    close();
+  }
+});
+
+test('finds an address in the country list', () => {
+  const find = (ip) => countryOf(ip, COUNTRIES);
+  assert.deepEqual(['0.0.0.0', '1.0.0.0', '1.0.0.255', '1.0.1.0', '81.2.69.1', '255.255.255.255'].map(find), ['ZZ', 'AU', 'AU', 'CN', 'GB', 'US']);
+  assert.deepEqual(['::1', '2001:db8::5', '2001:db8:0:1::5', 'ffff::'].map(find), ['ZZ', 'IT', 'FR', 'FR']);
+  assert.equal(find('::ffff:81.2.69.1'), 'GB');
+  assert.equal(find('nonsense'), 'ZZ');
+  assert.equal(countryOf('81.2.69.1', null), 'ZZ');
+});
+
+test('names the system and browser from a user agent', () => {
+  const chrome = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0';
+  assert.equal(deviceType(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${chrome} Safari/537.36 Edg/140.0.0.0`), 'Windows, Edge');
+  assert.equal(deviceType(`Mozilla/5.0 (Linux; Android 10; K) ${chrome} Mobile Safari/537.36`), 'Android, Chrome');
+  assert.equal(deviceType('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'), 'iPhone, Safari');
+  assert.equal(deviceType(undefined), 'Other, Other');
+});
+
+test('counts devices once a day and month, and their details only after a yes', async () => {
+  const { app, dataDir, clock, call, close } = await start();
+  const headers = { 'X-Forwarded-For': '81.2.69.1', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' };
+  const body = { code: 'good', redirectUri: `${ORIGIN}/`, codeVerifier: VERIFIER };
+  const signIn = async (query = '') => (await (await call('POST', `/auth/token${query}`, { body, headers })).json()).session;
+  const refresh = (token, query = '') => call('POST', `/auth/refresh${query}`, { token, headers });
+  const details = { countries: { GB: 1 }, devices: { 'Linux, Firefox': 1 } };
+  const none = { active: 0, new: 0, visits: 0, countries: {}, devices: {}, features: {} };
+  try {
+    const session = await signIn();
+    const refuses = await signIn('?stats=no');
+    await refresh(session);
+    assert.deepEqual(app.stats(), { '2026-11-25': { ...none, active: 1, new: 1 }, '2026-11': { ...none, active: 1, new: 1 } });
+
+    // Allowed later the same day: only the details are added, once
+    await refresh(session, '?stats=yes');
+    await refresh(session, '?stats=yes');
+    const allowed = { ...none, ...details, active: 1, new: 1 };
+    assert.deepEqual(app.stats(), { '2026-11-25': allowed, '2026-11': allowed });
+
+    clock.now += 24 * 3600_000;
+    for (let i = 0; i < 3; i++) await refresh(session, '?stats=yes');
+    assert.equal((await refresh(refuses, '?stats=no')).status, 200);
+    assert.equal((await refresh('x'.repeat(43), '?stats=yes')).status, 401);
+    assert.deepEqual(app.stats()['2026-11-26'], { ...allowed, new: 0 });
+    assert.deepEqual(app.stats()['2026-11'], allowed);
+
+    app.flush();
+    const saved = fs.readFileSync(path.join(dataDir, 'stats.json'), 'utf8');
+    assert.deepEqual(JSON.parse(saved), app.stats());
+    assert.ok(!saved.includes('81.2') && !saved.includes('Mozilla'));
+  } finally {
+    close();
+  }
+});
+
+test('counts visits, a few a day per network, and known features of signed-in devices', async () => {
+  const { app, call, signIn, close } = await start();
+  try {
+    for (let i = 0; i < 20; i++) assert.equal((await call('POST', '/stats/visit')).status, 204);
+    assert.equal((await call('POST', '/stats/visit')).status, 429);
+    assert.equal((await call('GET', '/stats/visit')).status, 405);
+    assert.equal((await call('POST', '/stats/visit', { origin: 'https://evil.example' })).status, 403);
+
+    assert.equal((await call('POST', '/stats/search')).status, 401);
+    const headers = await signIn();
+    assert.equal((await call('POST', '/stats/search', { headers })).status, 204);
+    for (const name of ['nonsense', '__proto__', 'toString']) assert.equal((await call('POST', `/stats/${name}`, { headers })).status, 404);
+    assert.equal(app.stats()['2026-11'].visits, 20);
+    assert.deepEqual(app.stats()['2026-11-25'].features, { search: 1 });
+  } finally {
+    close();
+  }
+});
+
+test('the dashboard shows a month, only to this machine', async () => {
+  const totals = (active) => ({ active, new: 2, visits: 5, countries: { GB: 3, ZZ: 1 }, devices: { 'Android, Chrome': 4 }, features: { 'route-map': 2 } });
+  const stats = { '2026-11': totals(6), '2026-12-02': totals(3), '2026-12': totals(1234) };
+  const latest = dashboardPage(stats, null, '2026-12-22');
+  for (const text of ['December 2026', '1,234', '6 in November 2026', 'United Kingdom', 'Unknown', 'Where to be (map)', '<b>3</b> Wed 2 Dec', 'From the 4 of 1234'])
+    assert.ok(latest.includes(text), text);
+  assert.ok(dashboardPage(stats, '2026-11', '2026-12-22').includes('First month'));
+  // Days to come aren't drawn as zeros
+  assert.ok(latest.includes('Tue 22 Dec') && !latest.includes('Wed 23 Dec'));
+  assert.ok(!latest.includes('NaN'));
+  assert.ok(!dashboardPage(stats, '"><script>', '2026-12-22').includes('<script'));
+  assert.ok(dashboardPage({}, null, '2026-12-22').includes('Nothing counted yet'));
+
+  const { app, call, close } = await start();
+  await new Promise((resolve) => app.dashboard.listen(0, '127.0.0.1', resolve));
+  const port = app.dashboard.address().port;
+  const get = (host) => new Promise((resolve) => http.get({ port, host: '127.0.0.1', headers: { Host: host } }, (res) => resolve(res.resume().statusCode)));
+  try {
+    assert.equal(await get(`localhost:${port}`), 200);
+    assert.equal(await get('evil.example'), 403);
+    // What Apache passes on has no dashboard
+    for (const url of ['/', '/stats', '/stats/']) assert.notEqual((await call('GET', url)).status, 200);
+  } finally {
+    app.dashboard.close();
+    close();
+  }
+});
+
+test('forwards only for signed-in devices when sign-ins are set up', async () => {
+  const { call, close } = await start();
+  try {
+    assert.equal((await call('GET', '/api.football-data.org/v4/matches')).status, 401);
+    assert.equal((await call('GET', '/api.football-data.org/v4/matches', { headers: { 'X-Yearly-Session': 'x'.repeat(43) } })).status, 401);
   } finally {
     close();
   }

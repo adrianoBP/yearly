@@ -3,6 +3,7 @@ import { Component, HostListener } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
+import { StatisticsService } from './services/statistics.service';
 import { WindowsService } from './windows/windows.service';
 
 @Component({
@@ -56,7 +57,7 @@ export class AppComponent {
     if (document.visibilityState === 'visible' && this.swUpdate.isEnabled) this.swUpdate.checkForUpdate().catch(() => {});
   }
 
-  constructor(private swUpdate: SwUpdate, windowsService: WindowsService) {
+  constructor(private swUpdate: SwUpdate, windowsService: WindowsService, public statistics: StatisticsService) {
     this.trackKeyboard();
     // Apply a freshly downloaded deploy now instead of on the next visit.
     swUpdate.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() => {

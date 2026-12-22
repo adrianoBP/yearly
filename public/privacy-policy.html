@@ -152,7 +152,7 @@ li + li {
 <article class="policy">
   <h1>Privacy Policy</h1>
   <!-- The deploy (.github/workflows/deploy.yml) puts the release version here before building -->
-  <p class="meta">Effective as of 15 December 2026 · Yearly <span>v0.0.0-dev</span></p>
+  <p class="meta">Effective as of 22 December 2026 · Yearly <span>v0.0.0-dev</span></p>
 
   <p>This privacy policy explains how Yearly (the "Application"), a web app at
     <a href="https://yearly.adrianobp.dev">yearly.adrianobp.dev</a> that shows your Google Calendar one year per page,
@@ -176,9 +176,24 @@ li + li {
       <li><strong>Notification data</strong>, only if you turn notifications on, as described in section 4.</li>
       <li><strong>Your IP address</strong>, which the Service Provider's server sees on each request and keeps in memory
         only to limit abuse. It is not written to disk or logged.</li>
+      <li><strong>Totals of sign-ins and use</strong>: how many devices signed in and were used each day and month. The
+        Service Provider's server counts these from the sign-ins it keeps anyway (section 3).</li>
+      <li><strong>Visitor statistics, only if you allow them:</strong> which country your IP address belongs to, your type
+        of device (such as "Android, Chrome", from what every browser sends with a request), visits to the landing page,
+        and which features are opened, such as the leave planner (never what's in them). Each is counted at most once a day
+        per device.</li>
     </ul>
-    <p>The Application has no analytics, tracking or advertising, does not collect your location, and does not use your
-      information to contact you or for marketing.</p>
+    <p>Both only ever add one to a total. The totals are kept without IP addresses, browser details or anything else that
+      leads back to a device or a person, no Google user data is used, and nobody else receives them. They are used to know
+      how many people use the Application and what to improve. Section 5 explains how to refuse or change your mind.</p>
+    <p>The Application sets no cookies and has no third-party analytics, tracking or advertising. It keeps your sign-in,
+      settings and a copy of recent data in your browser's storage so that it works, and your answer about statistics and
+      what was already counted that day. It does not collect your location beyond the country total above, and does not use
+      your information to contact you or for marketing.</p>
+    <p>IP geolocation by <a href="https://db-ip.com"
+         target="_blank"
+         rel="noopener noreferrer">DB-IP</a>, from a list kept on the Service Provider's server: your IP address is not
+      sent to DB-IP.</p>
   </section>
 
   <section>
@@ -294,6 +309,10 @@ li + li {
          target="_blank"
          rel="noopener noreferrer">Google Account</a>. You can delete the hidden app folder from Google Drive's
       settings under "Manage apps".</p>
+    <p>Yearly asks once on each device whether it may collect visitor statistics, and works the same whatever you answer.
+      To change your answer, use "Allow visitor statistics" in Settings, or "Statistics choice" at the bottom of the landing
+      page. After a no, that device isn't counted at all, not even in the totals of sign-ins and use. Totals already added
+      to can't be undone, as nothing in them shows which device they came from.</p>
   </section>
 
   <section>
@@ -306,6 +325,7 @@ li + li {
       <li>Notification alerts are deleted once sent. A device's notification data is deleted when you turn
         notifications off or log out, or automatically after 60 days without use.</li>
       <li>IP addresses are only held in the Service Provider's server's memory, for up to a day, and are never stored.</li>
+      <li>Visitor statistics are totals that identify nobody, and are kept for as long as the Application runs.</li>
     </ul>
     <p>To have any data the Service Provider holds about you deleted, log out of the Application or email
       <a href="mailto:adriano.boccardo@gmail.com">adriano.boccardo@gmail.com</a>, and it will be deleted within 30
@@ -342,13 +362,23 @@ li + li {
     <h2>9. Changes</h2>
     <p>This Privacy Policy may be updated from time to time for any reason. The Service Provider will notify you of any
       changes to the Privacy Policy by updating this page with the new Privacy Policy. You are advised to consult this
-      Privacy Policy regularly for any changes, as continued use is deemed approval of all changes.</p>
+      Privacy Policy regularly for any changes. If the visitor statistics ever cover more than described here, you will be
+      asked again.</p>
   </section>
 
   <section>
-    <h2>10. Your consent</h2>
-    <p>By using the Application, you are consenting to the processing of your information as set forth in this Privacy
-      Policy now and as amended by us.</p>
+    <h2>10. Legal bases and your rights</h2>
+    <p>Where the GDPR or the UK GDPR applies, the Service Provider relies on:</p>
+    <ul>
+      <li><strong>Providing the service you ask for:</strong> your sign-in, calendar, tasks and settings, and
+        notifications and integrations you turn on.</li>
+      <li><strong>Your consent:</strong> visitor statistics. You can withdraw it at any time (section 5).</li>
+      <li><strong>Legitimate interests:</strong> using IP addresses to limit abuse, and totals of sign-ins and use, to keep
+        the Application working.</li>
+    </ul>
+    <p>You can ask for a copy of the personal data held about you, have it corrected or deleted, restrict or object to its
+      use, and receive it in a portable form, by emailing the address below. You can also complain to your country's data
+      protection authority.</p>
   </section>
 
   <section>

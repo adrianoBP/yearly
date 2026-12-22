@@ -1,6 +1,6 @@
 # Yearly server
 
-One small Node file with no dependencies, for three jobs the browser can't do alone:
+One small Node file with no dependencies, for four jobs the browser can't do alone:
 
 - **Pass-through:** a few free APIs (football-data.org, sometimes Ticketmaster) don't allow calls from a browser.
   The server forwards those requests unchanged. It stores nothing and logs no keys.
@@ -10,6 +10,8 @@ One small Node file with no dependencies, for three jobs the browser can't do al
 - **Staying signed in:** Google's browser sign-in lasts an hour, and renewing it needs the client secret, which can't
   live in a browser. The server keeps Google's long-lived sign-in token, encrypted with a key only the signed-in
   device has, and hands that device a fresh hour-long token when it asks.
+- **Statistics:** it counts how many devices use Yearly and, on devices that allow it, from where, on what and with which
+  features, and draws them on a private [dashboard](#statistics).
 
 It always runs at `api.` followed by the app's own domain: for an app at `https://yearly.your-domain.com`, the server is
 `https://api.yearly.your-domain.com`. The app stays on Firebase; only the `api` name points at your VPS. (Firebase
@@ -69,6 +71,39 @@ Apache site and certificate alone and update the server and its allowed addresse
 - `curl -H "Origin: https://yearly.your-domain.com" https://api.yearly.your-domain.com/push/key` shows the public key.
 - Logs: `journalctl -u yearly`, and `/var/log/apache2/error.log` for Apache.
 
+## Statistics
+
+The dashboard is never on the internet: it's on the VPS's own port 8788, which Apache doesn't pass on, so you reach it
+through SSH. On your computer, with your usual login to the VPS, run this and leave it open:
+
+```sh
+ssh -N -L 8788:localhost:8788 <user>@<your VPS>
+```
+
+Then open <http://localhost:8788>. Ctrl+C in the terminal closes the way in. Anything else running on the VPS can also read
+the page, which holds only totals.
+
+- **Active and new devices** come from the sign-ins the server keeps anyway, so they cover every device except those that
+  said no. They're devices, not people: a phone and a laptop count as two, and signing in again counts as new.
+- **Countries, device types, features and landing page visits** need a yes to the question the app asks once on each
+  device, as EU rules want, so they cover only part of the visitors. Visits and features count once a day per device.
+- Countries come from DB-IP's free list, which each install or update downloads again to `/opt/yearly/countries.csv`.
+
+## Against bots and floods
+
+- There's no password to guess: Google does the sign-in, and a made-up sign-in code or session is refused.
+- Each visitor (an IPv4 address or an IPv6 /64) gets 60 requests a minute and 20 sign-ins a day. An IPv6 /48 gets 600
+  requests a minute. More get a 429. Landing page visits stop counting at 20 a day per visitor.
+- New notification devices and forwarded requests need a signed-in device, so bots can't fill the device list or get
+  this server blocked by the free APIs.
+- The tables have a maximum size, and request bodies stop at 64 KB.
+
+This stops a script or a small bot farm. It can't stop a flood bigger than the VPS's connection or more connections than
+Apache can hold: that takes your host's own DDoS protection, or a proxy such as Cloudflare in front. Don't just switch
+on Cloudflare's proxy (orange cloud) for the `api.` name: its free certificate only covers one level below your domain,
+not `api.yearly.your-domain.com`, and the server would see Cloudflare's addresses instead of the visitors', so everyone
+would share a few rate limits.
+
 ## What it keeps
 
 `/var/lib/yearly` holds:
@@ -81,6 +116,7 @@ Apache site and certificate alone and update the server and its allowed addresse
 - `sessions.json`: for each signed-in device, a hash of its session secret and Google's refresh token, encrypted with
   a key made from that secret. The server never stores the secret, so this file alone can't reach anyone's calendar.
   Logging out revokes the token at Google and deletes it; a session unused for 180 days is forgotten.
+- `stats.json`: the statistics, as totals per day and month. No IP address, user agent or device is in it.
 
 ## Uninstall
 
@@ -104,6 +140,8 @@ Sign-ins last an hour unless the server has the Google client ID and secret: put
 GOOGLE_CLIENT_ID=<the app's client ID>
 GOOGLE_CLIENT_SECRET=<its secret>
 ```
+
+The statistics dashboard is then at <http://localhost:8788>.
 
 It allows requests from `http://localhost:4200`; for another address, set `$env:ALLOWED_ORIGINS` first.
 

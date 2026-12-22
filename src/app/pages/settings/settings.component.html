@@ -136,6 +136,16 @@
                [checked]="!settings.hideSponsors"
                (change)="settings.hideSponsors = !settings.hideSponsors; settingsService.setSettings(settings)">
       </li>
+      @if (statistics.available) {
+        <li>
+          <label for="count-device">Allow <a href="/privacy-policy">visitor statistics</a> on this device: country, device type and features used, as totals</label>
+          <input id="count-device"
+                 type="checkbox"
+                 class="switch"
+                 [checked]="statistics.answer() === 'yes'"
+                 (change)="statistics.setAnswer(statistics.answer() === 'yes' ? 'no' : 'yes')">
+        </li>
+      }
     </ul>
   </section>
 

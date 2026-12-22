@@ -11,6 +11,7 @@ import { IconComponent } from '../../shared/icon/icon.component';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { IntegrationsService } from '../../services/integrations.service';
 import { SyncService } from '../../services/sync.service';
+import { StatisticsService } from '../../services/statistics.service';
 import { NotificationsService, PushState } from '../../services/notifications.service';
 import {
   FEATURES,
@@ -46,7 +47,8 @@ export class SettingsComponent {
     public userService: UserService,
     public integrations: IntegrationsService,
     public sync: SyncService,
-    public notifications: NotificationsService
+    public notifications: NotificationsService,
+    public statistics: StatisticsService
   ) {}
 
   /** Redraws after the awaits below: OnPush only notices this view's own events */
