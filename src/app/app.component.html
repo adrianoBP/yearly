@@ -1,4 +1,5 @@
 <router-outlet></router-outlet>
+<!-- One at a time, as they share a corner -->
 @if (server.down() && !server.noticeHidden() && auth.isLoggedIn) {
   <section class="ask"
            role="status"
@@ -23,8 +24,21 @@
       }
     </div>
   </section>
-}
-@if (statistics.available && statistics.answer() === null) {
+} @else if (updateReady() && !windowsService.anyWindowOpen()) {
+  <!-- Waits for open panels to close: a reload could drop an unsaved edit -->
+  <section class="ask"
+           role="status"
+           aria-labelledby="update-title">
+    <h2 id="update-title">A new version of Yearly is ready</h2>
+    <p>Reload to use it now, or carry on and get it the next time you open Yearly.</p>
+    <div>
+      <button class="btn"
+              (click)="updateReady.set(false)">Later</button>
+      <button class="btn btn-primary"
+              (click)="reload()">Reload</button>
+    </div>
+  </section>
+} @else if (statistics.available && statistics.answer() === null) {
   <!-- Both answers look the same, and nothing is counted in detail until one is given -->
   <section class="ask"
            aria-labelledby="ask-title">

@@ -44,7 +44,7 @@ too.
 |---|---|
 | `https://www.googleapis.com/auth/calendar.readonly` | List the user's calendars with their names and colours, and show their events in the year and day views |
 | `https://www.googleapis.com/auth/calendar.events` | Create, change, move and delete events when the user does so in Yearly |
-| `https://www.googleapis.com/auth/tasks` | Show the user's tasks in the day view, and tick them off |
+| `https://www.googleapis.com/auth/tasks` | Show the user's tasks in the day view, and tick off or delete them when the user asks |
 | `https://www.googleapis.com/auth/drive.appdata` | Sync Yearly's own settings between the user's devices, in a hidden folder. It gives no access to other Drive files |
 
 ## Marketplace: store listing

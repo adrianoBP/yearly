@@ -65,8 +65,9 @@ after.
 ### Google Tasks
 
 Tasks from Google Tasks show in the day view, each with a tick box: timed ones at their time, and those with no time
-(or that repeat) at the top. Ticking one completes it in Google Tasks, and unticking reopens it. Tasks stay out of the
-year view, so they don't crowd it.
+(or that repeat) at the top. Ticking one completes it in Google Tasks, and unticking reopens it. Deleting one in
+Yearly deletes it in Google Tasks too, and **Undo** brings it back. Tasks stay out of the year view, so they don't
+crowd it.
 
 ### Quick search
 
@@ -367,6 +368,9 @@ Each deploy gets the next version from the commits since the last release tag, r
 a push with a ✨ commit is released as `1.5.0`. The tag is pushed to GitHub, and Settings shows the version. A copy
 built on your computer shows `0.0.0-dev`. The `version` in `package.json` is only the starting point before the first
 tag.
+
+While Yearly is on screen, it looks for a new version every 2 minutes, and whenever you come back to it. Once one is
+downloaded, a card offers to reload. After **Later**, the new version is used the next time Yearly opens.
 
 ### Deploying from your computer
 

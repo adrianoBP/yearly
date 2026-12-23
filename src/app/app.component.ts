@@ -7,6 +7,9 @@ import { ServerService } from './services/server.service';
 import { StatisticsService } from './services/statistics.service';
 import { WindowsService } from './windows/windows.service';
 
+/** Soon after a deploy, yet light on Firebase's free 360 MB a day: each check is about 3 KB */
+const UPDATE_CHECK_MS = 2 * 60_000;
+
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet],
@@ -17,6 +20,8 @@ export class AppComponent {
   auth = inject(AuthService);
   server = inject(ServerService);
   retrying = signal(false);
+  /** A new version is downloaded, and a reload starts using it */
+  updateReady = signal(false);
 
   async retryServer() {
     this.retrying.set(true);
@@ -59,21 +64,20 @@ export class AppComponent {
     });
   }
 
-  /** Phones keep the app in the background instead of restarting it, so look for a new deploy whenever it's back on screen */
+  reload() {
+    document.location.reload();
+  }
+
+  /** Looks for a new deploy while the app is on screen, and whenever it's back there: phones keep it in the background */
   @HostListener('document:visibilitychange')
   checkForUpdate() {
     if (document.visibilityState === 'visible' && this.swUpdate.isEnabled) this.swUpdate.checkForUpdate().catch(() => {});
   }
 
-  constructor(private swUpdate: SwUpdate, windowsService: WindowsService, public statistics: StatisticsService) {
+  constructor(private swUpdate: SwUpdate, public windowsService: WindowsService, public statistics: StatisticsService) {
     this.trackKeyboard();
     this.server.start();
-    // Apply a freshly downloaded deploy now instead of on the next visit.
-    swUpdate.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() => {
-      // Never reload over an open event window: it could drop an unsaved edit. The update then applies next visit.
-      if (!windowsService.anyWindowOpen()) {
-        document.location.reload();
-      }
-    });
+    swUpdate.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() => this.updateReady.set(true));
+    setInterval(() => this.checkForUpdate(), UPDATE_CHECK_MS);
   }
 }
