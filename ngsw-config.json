@@ -33,8 +33,7 @@
     {
       "name": "google",
       "urls": [
-        "https://www.googleapis.com/calendar/v3/**",
-        "https://www.googleapis.com/oauth2/v2/**"
+        "https://www.googleapis.com/calendar/v3/**"
       ],
       "cacheConfig": {
         "strategy": "freshness",

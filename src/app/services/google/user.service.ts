@@ -6,12 +6,12 @@ import { User } from '../api/user.service';
 export class GoogleUserService {
   constructor(private googleAuthService: GoogleAuthService) {}
 
-  private baseUrl = 'https://www.googleapis.com/oauth2/v2';
 
   async getUserInfo(): Promise<User> {
-    const url = `${this.baseUrl}/userinfo`;
-    const response = await this.googleAuthService.makeRequest<User>(url, 'get');
-    localStorage.setItem(GoogleAuthService.LOGIN_HINT_KEY, response.email);
-    return response;
+    // The main calendar's id is the account's email. Google's userinfo needs a permission Yearly doesn't ask for
+    const url = 'https://www.googleapis.com/calendar/v3/calendars/primary';
+    const { id: email } = await this.googleAuthService.makeRequest<{ id: string }>(url, 'get');
+    localStorage.setItem(GoogleAuthService.LOGIN_HINT_KEY, email);
+    return { email };
   }
 }

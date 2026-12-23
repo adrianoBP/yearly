@@ -63,6 +63,24 @@ describe('GoogleAuthService sign-in', () => {
     expect(request).toHaveBeenCalledTimes(3);
   });
 
+  it("doesn't go back to Google when it refuses a sign-in it has just given, or that would never end", async () => {
+    const signIn = vi.spyOn(GoogleAuthService.prototype, 'signIn').mockRejectedValue('left for Google');
+    Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false }, configurable: true });
+    // The server forgot the session, then it's down, with and without a session
+    for (const answer of [async () => new Response('', { status: 401 }), () => Promise.reject(new TypeError('Failed to fetch'))]) {
+      for (const session of ['s', null]) {
+        util.serverDown.set(false);
+        server.mockResolvedValue(new Response(JSON.stringify({ session, accessToken: 'a', expiresIn: 3600 })));
+        const auth = await comeBack(CALENDAR);
+        server.mockImplementation(answer);
+        await expect(auth.getAccessTokenAsync()).rejects.toBe('Unauthorized');
+      }
+    }
+    expect(signIn).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    delete (navigator as any).userActivation;
+  });
+
   describe('with the server down', () => {
     /** Leaving for Google never comes back in real life; here it ends the wait, so the test can go on */
     const leaves = (auth: GoogleAuthService) => vi.spyOn(auth, 'signIn').mockRejectedValue('left for Google');

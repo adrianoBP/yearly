@@ -43,6 +43,8 @@ export class GoogleAuthService {
   private NO_SERVER_KEY = 'googleSignInWithoutServer';
   /** Set for this tab once it went to Google by itself, so cancelling or going back there doesn't send it again */
   private AUTO_SIGN_IN_KEY = 'googleSignInByItself';
+  /** This page opened by coming back from Google with a new sign-in */
+  private justSignedIn = false;
   /** Email of the signed-in account (saved by GoogleUserService), so signing in again skips the account picker */
   static readonly LOGIN_HINT_KEY = 'googleLoginHint';
   private tokenDetails: TokenDetails | null = null;
@@ -152,6 +154,7 @@ export class GoogleAuthService {
         this.saveToken(accessToken, expiresIn);
       }
       this.isLoggedIn = true;
+      this.justSignedIn = true;
     } catch (e) {
       // The server went down on the way: Google can still sign in for an hour
       if (typeof e !== 'string' && navigator.onLine && !(await this.server.check())) await this.signIn();
@@ -167,7 +170,7 @@ export class GoogleAuthService {
 
   /** Goes to Google without a click: once, and only before the page is used, as leaving it could lose an unsaved event */
   private async signInByItself(): Promise<void> {
-    if (sessionStorage.getItem(this.AUTO_SIGN_IN_KEY) || navigator.userActivation?.hasBeenActive !== false) return;
+    if (!this.expired || sessionStorage.getItem(this.AUTO_SIGN_IN_KEY) || navigator.userActivation?.hasBeenActive !== false) return;
     sessionStorage.setItem(this.AUTO_SIGN_IN_KEY, '1');
     await this.signIn();
   }
@@ -179,22 +182,27 @@ export class GoogleAuthService {
   }
 
   private async renewToken(): Promise<void> {
-    if (this.session == null) {
-      if (!this.utilService.serverAddress || (await this.server.check())) return this.signIn();
-    } else if (!this.server.down()) {
+    if (this.session != null && !this.server.down()) {
       try {
         return await this.refresh();
       } catch (e) {
         // The server answers (or this device is offline): a passing problem
-        if (await this.server.check()) throw e;
+        if (e === 'Unauthorized' || (await this.server.check())) throw e;
       }
     }
+    this.stopSignInLoop();
+    if (this.session == null && (!this.utilService.serverAddress || (await this.server.check()))) return this.signIn();
     if (navigator.onLine && !this.needsSignIn()) {
       await this.signInByItself();
       this.needsSignIn.set(true);
       this.server.hideNotice(false);
     }
     throw "Your sign-in ran out, and the Yearly server can't be reached to renew it.";
+  }
+
+  /** Google refused a sign-in it has only just given (a missing permission, say): another one would be refused too, for ever */
+  private stopSignInLoop() {
+    if (this.justSignedIn && !this.expired) throw 'Unauthorized';
   }
 
   private async refresh(): Promise<void> {
@@ -208,6 +216,7 @@ export class GoogleAuthService {
       // Revoked at Google, unused for months, signed out on the server, or (503) the server no longer keeps sign-ins
       if (response.status === 503) sessionStorage.setItem(this.NO_SERVER_KEY, '1');
       this.saveSession(null);
+      this.stopSignInLoop();
       return this.signIn();
     }
     if (!response.ok) throw `Couldn't renew the sign-in (${response.status}).`;
