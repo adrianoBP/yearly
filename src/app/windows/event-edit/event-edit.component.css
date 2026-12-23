@@ -116,9 +116,9 @@
 .group input[type='date'],
 .group select {
   height: 2.1rem;
-  padding: 0 0.6rem;
+  padding-left: 0.6rem;
   font-size: 0.88rem;
-  background: var(--surface);
+  background-color: var(--surface);
 }
 
 .group input:hover:not(:disabled),
@@ -127,7 +127,7 @@
 }
 
 .group :is(input, select):focus {
-  background: var(--surface);
+  background-color: var(--surface);
   border-color: var(--primary);
 }
 
@@ -139,6 +139,7 @@
 
 .calendar-select .dot {
   position: absolute;
+  z-index: 1;
   left: 0.65rem;
   pointer-events: none;
 }
@@ -203,80 +204,6 @@
   font-size: 0.8rem;
   color: var(--text-muted);
   border-top: 1px solid var(--border);
-}
-
-
-/* Customisable select (Chromium today): styled popup with colour dots. Other browsers keep the native dropdown. */
-@supports (appearance: base-select) {
-  .calendar-select select,
-  .calendar-select select::picker(select) {
-    appearance: base-select;
-  }
-
-  .calendar-select select {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-  }
-
-  .calendar-select select::picker-icon {
-    font-size: 0.65em;
-    color: var(--text-muted);
-    transition: rotate 0.2s;
-  }
-
-  .calendar-select select:open::picker-icon {
-    rotate: 180deg;
-  }
-
-  .calendar-select select::picker(select) {
-    margin-top: 4px;
-    padding: 0.3rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: var(--shadow-lg);
-    opacity: 1;
-    transition: opacity 0.15s, translate 0.15s, display 0.15s allow-discrete, overlay 0.15s allow-discrete;
-  }
-
-  .calendar-select select:not(:open)::picker(select) {
-    opacity: 0;
-    translate: 0 -4px;
-  }
-
-  @starting-style {
-    .calendar-select select:open::picker(select) {
-      opacity: 0;
-      translate: 0 -4px;
-    }
-  }
-
-  .calendar-select option {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.45rem 0.6rem;
-    font-size: 0.88rem;
-    border-radius: 8px;
-    cursor: pointer;
-  }
-
-  .calendar-select option:hover,
-  .calendar-select option:focus-visible {
-    background: var(--surface-subtle);
-    outline: none;
-  }
-
-  .calendar-select option:checked {
-    font-weight: 600;
-  }
-
-  .calendar-select option::checkmark {
-    order: 1;
-    margin-left: auto;
-    color: var(--primary);
-  }
 }
 
 .opt-dot {

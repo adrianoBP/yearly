@@ -523,6 +523,35 @@ test('the dashboard shows a month, only to this machine', async () => {
   }
 });
 
+test('people sharing one address can all sign in, up to a limit', async () => {
+  const { app, signIn, close } = await start();
+  try {
+    for (let i = 0; i < 30; i++) await signIn();
+    assert.equal(Object.keys(app.sessions()).length, 30);
+  } finally {
+    close();
+  }
+});
+
+test("doesn't follow a forwarded API's redirect", async () => {
+  const { call, signIn, close } = await start();
+  const real = globalThis.fetch;
+  const asked = [];
+  try {
+    const headers = await signIn();
+    globalThis.fetch = (url, options) => {
+      if (!String(url).startsWith('https://api.football-data.org/')) return real(url, options);
+      asked.push(options.redirect);
+      return Promise.resolve(new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1:8788/' } }));
+    };
+    const answer = await call('GET', '/api.football-data.org/v4/matches', { headers });
+    assert.deepEqual([asked, answer.status, answer.headers.get('location')], [['manual'], 302, null]);
+  } finally {
+    globalThis.fetch = real;
+    close();
+  }
+});
+
 test('forwards only for signed-in devices when sign-ins are set up', async () => {
   const { call, close } = await start();
   try {

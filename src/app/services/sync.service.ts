@@ -96,6 +96,12 @@ export class SyncService {
     this.sync();
   }
 
+  /** Logging out: the next account to sign in here would otherwise copy these into its own Drive */
+  forget() {
+    this.integrations.forget();
+    localStorage.removeItem(ROUTES);
+  }
+
   sync(): Promise<void> {
     this.queue = this.queue.then(() => this.run());
     return this.queue;
@@ -108,6 +114,8 @@ export class SyncService {
     try {
       this.fileId ??= await this.findFile(auth);
       const remote = this.fileId ? await auth.makeRequest<SyncFile>(`${DRIVE}/${this.fileId}?alt=media`, 'get', null, false) : null;
+      // Logged out while Drive answered: saving now would bring back what logging out just removed
+      if (!auth.isLoggedIn) return;
       const local = loadRoutes();
       const merged = mergeSync({ ...this.integrations.syncData(), routes: local }, remote, this.integrations.deviceId);
       this.integrations.applySync(merged);

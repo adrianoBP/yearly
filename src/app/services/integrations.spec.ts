@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import moment from 'moment';
+import { Event } from '../interfaces/event.interface';
 import { Feature, ProviderId, canToggle, featureStatus, missingKeys, periodKey, periodResetDate } from './integrations';
 import { IntegrationsService } from './integrations.service';
 import { UtilService } from './util.service';
@@ -204,7 +206,7 @@ describe('WeatherService.geocode', () => {
       place: [],
       photon: { features: [{ geometry: { coordinates: [-1.35, 50.97] }, properties: { countrycode: 'gb' } }] },
     };
-    const integrations = { fetchCached: async (_url: string, key: string) => responses[key.split(':')[0]] };
+    const integrations = { cachedAt: () => undefined, fetchCached: async (_url: string, key: string) => responses[key.split(':')[0]] };
     const service = new WeatherService(integrations as unknown as IntegrationsService);
     expect(await service.geocode('Nandos eastligh')).toEqual({ lat: 50.97, lon: -1.35, country: 'GB' });
     responses['photon'] = { features: [] };
@@ -214,6 +216,7 @@ describe('WeatherService.geocode', () => {
   it('falls back to a UK postcode when the street is not on the map', async () => {
     const asked: string[] = [];
     const integrations = {
+      cachedAt: () => undefined,
       fetchCached: async (_url: string, key: string) => {
         asked.push(key);
         if (key === 'place:so14 2as, uk') return [{ lat: '50.898', lon: '-1.407', display_name: 'Southampton, SO14 2AS, United Kingdom', address: { country_code: 'gb' } }];
@@ -226,5 +229,87 @@ describe('WeatherService.geocode', () => {
     asked.length = 0;
     expect(await service.geocode('SO14 2ZZ, UK')).toBeNull(); // already just a postcode: no endless retry
     expect(asked.length).toBe(2);
+  });
+});
+
+describe('WeatherService and OpenStreetMap', () => {
+  /** Remembers which places were searched for, and when */
+  function setUp(saved: string[] = []) {
+    vi.useFakeTimers({ now: new Date('2026-11-26T12:00:00') });
+    const cache = new Map(saved.map((place) => [`place:${place}`, Date.now()]));
+    const searches: { place: string; at: number }[] = [];
+    const forecasts: string[] = [];
+    const service = new WeatherService({
+      cachedAt: (key: string) => cache.get(key),
+      fetchCached: async (url: string, key: string) => {
+        if (key.startsWith('forecast:')) return void forecasts.push(url);
+        if (!cache.has(key)) searches.push({ place: key.slice('place:'.length), at: Date.now() });
+        cache.set(key, Date.now());
+        return [{ lat: '1', lon: '2', display_name: key.slice('place:'.length) }];
+      },
+    } as unknown as IntegrationsService);
+    return { service, searches, forecasts };
+  }
+  const at = (location: string, day: string) =>
+    ({ location, startMoment: moment(`${day}T18:00`), endMoment: moment(`${day}T19:00`) }) as Event;
+
+  afterEach(() => vi.useRealTimers());
+
+  it('searches a second apart whoever asks, and answers saved places at once', async () => {
+    const { service, searches } = setUp(['oslo']);
+    const start = Date.now();
+    const all = Promise.all(['Rome', 'Paris', 'Rome'].map((place) => service.geocode(place)));
+    expect(await service.geocode('Oslo')).toMatchObject({ lat: 1, lon: 2 });
+    await vi.runAllTimersAsync();
+    expect((await all).every(Boolean)).toBe(true);
+    expect(searches.map((s) => [s.place, s.at - start])).toEqual([['rome', 0], ['paris', 1000]]);
+  });
+
+  it('looks up only the next days ahead of time, and saves the forecast of later places it knows', async () => {
+    const { service, searches, forecasts } = setUp(['oslo']);
+    const done = service.prefetch([at('Rome', '2026-11-27'), at('Paris', '2026-12-03'), at('Oslo', '2026-12-04')]);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(searches.map((s) => s.place)).toEqual(['rome']);
+    expect(forecasts.length).toBe(2);
+  });
+
+  it('looks further ahead when asked to', async () => {
+    const { service, searches } = setUp();
+    const done = service.prefetch([at('Rome', '2026-11-27'), at('Paris', '2026-12-03'), at('Oslo', '2026-12-08')], 10);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(searches.map((s) => s.place)).toEqual(['rome', 'paris']);
+  });
+
+  it('asks Photon for a while when OpenStreetMap refuses, and says so when neither answers', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const asked: string[] = [];
+    let photonWorks = true;
+    const service = new WeatherService({
+      cachedAt: () => undefined,
+      fetchCached: async (_url: string, key: string) => {
+        asked.push(key);
+        if (key.startsWith('place:') || !photonWorks) throw 'Too Many Requests (429).';
+        return { features: [{ geometry: { coordinates: [2, 1] }, properties: { countrycode: 'it' } }] };
+      },
+    } as unknown as IntegrationsService);
+    const found = { lat: 1, lon: 2, country: 'IT' };
+    expect(await service.geocode('Rome')).toEqual(found);
+    expect(await service.geocode('Milan')).toEqual(found);
+    expect(asked).toEqual(['place:rome', 'photon:rome', 'photon:milan']);
+    photonWorks = false;
+    await expect(service.geocode('Turin')).rejects.toBeTruthy();
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    photonWorks = true;
+    await service.geocode('Genoa');
+    expect(asked).toContain('place:genoa');
+  });
+
+  it('never sends a meeting link', async () => {
+    const { service, searches } = setUp();
+    expect(await service.geocode('https://zoom.us/j/123?pwd=secret')).toBeNull();
+    await service.geocode('City Hall https://zoom.us/j/123?pwd=secret');
+    expect(searches.map((s) => s.place)).toEqual(['city hall']);
   });
 });

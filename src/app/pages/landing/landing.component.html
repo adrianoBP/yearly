@@ -6,52 +6,117 @@
          height="28">
     <span>Yearly</span>
   </div>
+  <a class="how"
+     href="/about">How it works</a>
   <button class="btn"
-          (click)="login()">
-    <svg class="google-mark" width="1em" height="1em" viewBox="0 0 488 512" aria-hidden="true"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z" /></svg>
-    Sign in
-  </button>
+          (click)="login()">Sign in</button>
 </header>
 
-<main class="hero">
-  <p class="eyebrow">Your Google Calendar, one page per year</p>
-  <h1>See your whole year<br>at a glance.</h1>
-  <p class="lead">Yearly gives you a bird's-eye view of all twelve months. Plan holidays, spot busy stretches
-    and keep long-term goals in sight.</p>
-  @if (authService.signInError) {
-    <p class="sign-in-error"
-       role="alert">{{ authService.signInError }}</p>
-  }
-  <button class="btn btn-primary btn-lg"
-          (click)="login()">
-    <svg class="google-mark" width="1em" height="1em" viewBox="0 0 488 512" aria-hidden="true"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z" /></svg>
-    Continue with Google
-  </button>
-  <a href="/about">Why Yearly, and how to use it</a>
+<main>
+  <section class="hero stagger">
+    <p class="eyebrow">A year view for Google Calendar</p>
+    <h1>See your whole year at&nbsp;a&nbsp;glance</h1>
+    <p class="lead">All twelve months of your Google Calendar on one page. Plan holidays, spot busy stretches and find
+      the free weeks.</p>
+    @if (authService.signInError) {
+      <p class="sign-in-error"
+         role="alert">{{ authService.signInError }}</p>
+    }
+    <button class="btn btn-primary btn-lg"
+            (click)="login()">
+      <!-- Google's sign-in rules want its logo in its own colours, on white -->
+      <span class="google-mark">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
+      </span>
+      Continue with Google
+    </button>
+    <p class="note">Free and open source. Your events stay in Google Calendar.</p>
+  </section>
 
-  <ul class="features">
-    <li>
-      <strong>All 12 months</strong>
-      <span>The full year on one screen, no scrolling between months.</span>
-    </li>
-    <li>
-      <strong>Colour-coded</strong>
-      <span>Events keep the colours of the calendars they belong to.</span>
-    </li>
-    <li>
-      <strong>Always in sync</strong>
-      <span>Create, edit and delete events straight in Google Calendar.</span>
-    </li>
-  </ul>
+  <!-- An empty year, then the same one with its events drawing in; made by docs/screenshots/take.mjs guide -->
+  <div class="screen">
+    <img src="/guide/year-empty.webp"
+         alt=""
+         width="2880"
+         height="1800">
+    <img src="/guide/year.webp"
+         alt="A sample year in Yearly: twelve months side by side, with trips, work and family events as coloured lines under their days"
+         width="2880"
+         height="1800"
+         fetchpriority="high">
+  </div>
+
+  <section>
+    <h2>Three steps to your year</h2>
+    <ol class="cards steps">
+      <li>
+        <strong>Sign in with Google</strong>
+        <span>There's nothing to install, and no new password.</span>
+      </li>
+      <li>
+        <strong>Tick the calendar boxes</strong>
+        <span>Google asks what Yearly may use. Without your calendar, there's no year to show.</span>
+      </li>
+      <li>
+        <strong>See your year fill in</strong>
+        <span>Your calendars appear in their own colours. Choose which ones to show, and add repeating events, in
+          Settings.</span>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>What you can do</h2>
+    <ul class="cards">
+      <li>
+        <strong>Plan the whole year</strong>
+        <span>All twelve months on one screen. On a phone they scroll, and open on today.</span>
+      </li>
+      <li>
+        <strong>Change it as you go</strong>
+        <span>Drag across days to add a trip. Everything you change is saved in Google Calendar.</span>
+      </li>
+      <li>
+        <strong>Get more days off</strong>
+        <span>The leave planner finds the best days to book around public holidays.</span>
+      </li>
+    </ul>
+    <p><a href="/about">See everything Yearly does, with pictures</a></p>
+  </section>
+
+  <section class="support">
+    <h2>Support Yearly</h2>
+    <p>Yearly is free, with no ads and no paid plan. If it helps you plan your year, you can help keep it running.</p>
+    <div class="support-links">
+      <a class="btn"
+         href="https://ko-fi.com/adrianobp"
+         target="_blank"
+         rel="noopener">
+        <svg [appIcon]="tipIcon" />
+        Tip on Ko-fi
+      </a>
+      <a class="btn"
+         href="https://github.com/sponsors/adrianoBP"
+         target="_blank"
+         rel="noopener">
+        <svg [appIcon]="sponsorIcon" />
+        Sponsor on GitHub
+      </a>
+    </div>
+  </section>
 
   <!-- Google's OAuth verification wants the homepage itself to say what data the app uses and why -->
   <section class="data-use">
     <h2>How Yearly uses your Google data</h2>
-    <p>You sign in with your Google account. Yearly asks for access to your Google Calendar so it can show your
-      calendars and events in the year view and create, edit and delete the events you ask it to. It asks for access to Google Tasks so you can tick off the tasks Google
-      shows in your calendar. It also uses a hidden
-      app folder in your Google Drive to sync your Yearly settings between devices, and cannot see your other Drive
-      files. Your data is never sold or used for advertising.</p>
+    <ul>
+      <li><strong>Google Calendar:</strong> to show your calendars and events in the year view, and to create, edit and
+        delete the events you ask it to.</li>
+      <li><strong>Google Tasks:</strong> to show your tasks in the day view, so you can tick them off.</li>
+      <li><strong>Google Drive:</strong> a hidden app folder, to sync your Yearly settings between devices. Yearly can't
+        see your other Drive files.</li>
+    </ul>
+    <p>Your data is never sold or used for advertising. For weather and maps, your browser looks up an event's place with
+      OpenStreetMap and other free services, without its title.</p>
     <p>Yearly sets no cookies. It counts how many devices sign in and use it, and only if you allow it, from which
       country, on what kind of device and with which features. Only totals are kept.</p>
     <p>Read the full <a href="/privacy-policy">Yearly privacy policy</a>.</p>
@@ -61,9 +126,10 @@
 <footer class="footer">
   <span>v{{ utilService.version }}</span>
   <span>
-    <a href="https://github.com/sponsors/adrianoBP" target="_blank" rel="noopener">Sponsor on GitHub</a> ·
-    <a href="https://ko-fi.com/adrianobp" target="_blank" rel="noopener">Tip on Ko-fi</a> ·
-    <a href="/about">About Yearly</a> ·
+    <a href="/about">About</a> ·
+    <a href="/about#help">Get help</a> ·
+    <a href="https://status.yearly.adrianobp.dev" target="_blank" rel="noopener">Service status</a> ·
+    <a href="https://github.com/adrianoBP/yearly" target="_blank" rel="noopener">GitHub</a> ·
     <a href="/privacy-policy">Privacy policy</a> ·
     <a href="/terms">Terms</a>
     @if (statistics.available && statistics.answer()) {

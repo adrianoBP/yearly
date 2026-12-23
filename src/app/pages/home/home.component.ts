@@ -129,6 +129,7 @@ export class HomeComponent {
     }
 
     this.calendars = await live;
+    this.settings = this.settingsService.addCalendars(this.calendars);
     this.loadEventsIntoCalendars();
   }
 
@@ -377,7 +378,7 @@ export class HomeComponent {
         .flatMap((year) => this.yearCache.get(year) ?? [])
         .filter((e) => e.id !== TEMP_EVENT_ID);
       if (notify) this.notifications.update(events);
-      if (weather) this.weatherService.prefetch(events);
+      if (weather) this.weatherService.prefetch(events, this.settingsService.getSettings().weatherDaysAhead);
     }, 5000);
   }
 

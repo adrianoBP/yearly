@@ -12,6 +12,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { IntegrationsService } from '../../services/integrations.service';
 import { SyncService } from '../../services/sync.service';
 import { StatisticsService } from '../../services/statistics.service';
+import { LOOK_UP_CHOICES, LOOK_UP_DAYS } from '../../services/weather.service';
 import { NotificationsService, PushState } from '../../services/notifications.service';
 import {
   FEATURES,
@@ -142,6 +143,14 @@ export class SettingsComponent {
       .join(', ');
   }
 
+  lookUpChoices = LOOK_UP_CHOICES;
+  lookUpDefault = LOOK_UP_DAYS;
+
+  saveWeatherDays(days: string) {
+    this.settings.weatherDaysAhead = +days;
+    this.settingsService.setSettings(this.settings);
+  }
+
   saveHomeAddress(value: string) {
     this.settings.homeAddress = value.trim() || undefined;
     this.settingsService.setSettings(this.settings);
@@ -187,20 +196,7 @@ export class SettingsComponent {
   async ngOnInit() {
     this.sync.start();
     this.calendars = await this.calendarService.getCalendars();
-    this.settings = this.settingsService.getSettings();
-
-    // Add calendar to settings if missing
-    for (const calendar of this.calendars) {
-      const calendarSettings = this.settings.calendars.find((cal) => cal.id === calendar.id);
-      if (calendarSettings == null)
-        this.settings.calendars.push({
-          id: calendar.id,
-          allowed: false,
-          allowRecurring: false,
-          allowBirthdays: false,
-          showDeclinedEvents: false,
-        });
-    }
+    this.settings = this.settingsService.addCalendars(this.calendars);
     this.cdr.markForCheck();
   }
 

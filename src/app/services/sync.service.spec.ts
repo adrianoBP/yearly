@@ -16,6 +16,7 @@ describe('SyncService routes', () => {
     uploads = [];
     // A Drive that already has the file, keeps what's uploaded, and answers reads with it
     const auth = {
+      isLoggedIn: true,
       makeRequest: async (url: string, method: string, body: SyncFile) => {
         if (url.includes('spaces=appDataFolder')) return { files: [{ id: 'file' }] };
         if (method === 'get') return JSON.parse(JSON.stringify(remote));

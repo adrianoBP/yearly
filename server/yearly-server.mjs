@@ -66,7 +66,9 @@ const DEVICE_EXPIRY = 60 * DAY;
 const MAX_BODY = 64 * 1024;
 /** About 250 bytes each */
 const MAX_SESSIONS = 50_000;
-/** New sessions (and devices, when sign-ins aren't set up) one network may add a day, so nobody can fill the tables alone */
+/** Sign-ins one network may make a day. Many people share one address on mobile networks, at work or at university */
+const MAX_SIGN_INS_PER_DAY = 200;
+/** Visits (and devices, when sign-ins aren't set up) one network may add a day, so nobody can fill the tables alone */
 const MAX_NEW_PER_DAY = 20;
 /** A session unused this long is forgotten; Google drops refresh tokens unused for six months anyway */
 const SESSION_EXPIRY = 180 * DAY;
@@ -288,7 +290,8 @@ async function passThrough(req, res) {
   const headers = {};
   for (const name of FORWARDED_HEADERS) if (req.headers[name]) headers[name] = req.headers[name];
   try {
-    const upstream = await fetch(target, { headers, signal: AbortSignal.timeout(15_000) });
+    // A redirect isn't followed: it could lead anywhere, this machine's own network included
+    const upstream = await fetch(target, { headers, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
     res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' });
     res.end(Buffer.from(await upstream.arrayBuffer()));
   } catch {
@@ -563,9 +566,9 @@ export function createServer({
   /** network → devices and sessions it added today */
   const added = new Map();
   setInterval(() => added.clear(), DAY).unref();
-  const mayAdd = (net) => {
+  const mayAdd = (net, limit = MAX_NEW_PER_DAY) => {
     added.set(net, (added.get(net) ?? 0) + 1);
-    return added.get(net) <= MAX_NEW_PER_DAY;
+    return added.get(net) <= limit;
   };
 
   /** Delivers one alert; a subscription the push service no longer knows is forgotten */
@@ -704,7 +707,7 @@ export function createServer({
       // Only the app's own pages may finish a sign-in, and Google checks the same address against its list
       if (typeof code !== 'string' || code.length > 1000 || redirectUri !== `${origin}/`) return end(res, 400);
       if (typeof codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) return end(res, 400);
-      if (!mayAdd(net)) return end(res, 429);
+      if (!mayAdd(net, MAX_SIGN_INS_PER_DAY)) return end(res, 429);
       let answer;
       try {
         answer = await googleRequest(GOOGLE_TOKEN_URL, {

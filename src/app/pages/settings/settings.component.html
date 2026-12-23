@@ -210,6 +210,21 @@
                [disabled]="pushBusy || push === 'no-server' || push === 'unsupported' || push === 'blocked'"
                (change)="togglePush($any($event.target))">
       </li>
+      <li>
+        <div class="text">
+          <label for="weather-days">Get the weather ready ahead of time</label>
+          <span class="muted">Looks up the places of events this many days ahead when Yearly opens, so their weather is there
+            offline too. Later events are looked up when you open them.</span>
+        </div>
+        <select id="weather-days"
+                [disabled]="settings.features?.['weather'] === false"
+                (change)="saveWeatherDays($any($event.target).value)">
+          @for (days of lookUpChoices; track days) {
+            <option [value]="days"
+                    [selected]="days === (settings.weatherDaysAhead ?? lookUpDefault)">{{ days }} days</option>
+          }
+        </select>
+      </li>
       <li class="home">
         <div class="text">
           <label for="home-address">Home address</label>
@@ -322,6 +337,7 @@
   <footer class="muted version">
     <span>
       <a href="/about">How to use Yearly</a>
+      · <a href="https://status.yearly.adrianobp.dev" target="_blank" rel="noopener">Service status</a>
       · <a href="/privacy-policy">Privacy policy</a>
       · <a href="/terms">Terms</a>
       @if (!settings.hideSponsors) {

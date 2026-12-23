@@ -71,6 +71,27 @@ Apache site and certificate alone and update the server and its allowed addresse
 - `curl -H "Origin: https://yearly.your-domain.com" https://api.yearly.your-domain.com/push/key` shows the public key.
 - Logs: `journalctl -u yearly`, and `/var/log/apache2/error.log` for Apache.
 
+### Get an email when it's down
+
+[Better Stack](https://betterstack.com/uptime) checks the app and the server, free for personal projects. Add two monitors:
+
+| Monitor | Address | Alert when the status code isn't |
+|---|---|---|
+| Yearly app | `https://yearly.your-domain.com` | 200 |
+| Yearly server | `https://api.yearly.your-domain.com/push/key` | 403 |
+
+403 is the right answer: the server refuses anyone but the app, so it proves the server is running. When it isn't, Apache
+answers 503. This doesn't check the Google sign-in.
+
+For a public status page on your own domain, linked from the landing page and Settings as **Service status**:
+
+1. In Better Stack, create a status page with both monitors, and enter `status.yearly.your-domain.com` as its custom
+   domain.
+2. In your domain's DNS, add a `CNAME` record from `status.yearly` to `statuspage.betteruptime.com`.
+3. Check that `https://status.yearly.your-domain.com` opens. A new record and its certificate can take a while.
+
+Running your own copy? Change the link in `landing.component.html` and `settings.component.html`.
+
 ## Statistics
 
 The dashboard is never on the internet: it's on the VPS's own port 8788, which Apache doesn't pass on, so you reach it
@@ -93,7 +114,7 @@ the page, which holds only totals.
 ## Against bots and floods
 
 - There's no password to guess: Google does the sign-in, and a made-up sign-in code or session is refused.
-- Each visitor (an IPv4 address or an IPv6 /64) gets 60 requests a minute and 20 sign-ins a day. An IPv6 /48 gets 600
+- Each visitor (an IPv4 address or an IPv6 /64) gets 60 requests a minute and 200 sign-ins a day. An IPv6 /48 gets 600
   requests a minute. More get a 429. Landing page visits stop counting at 20 a day per visitor.
 - New notification devices and forwarded requests need a signed-in device, so bots can't fill the device list or get
   this server blocked by the free APIs.

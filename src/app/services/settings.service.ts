@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import type { GoogleCalendar } from './google/calendar.service';
 
 export interface CalendarSettings {
   id: string;
@@ -23,6 +24,8 @@ export interface Settings {
   /** Leave planner: ISO country code (e.g. GB) and optional region (e.g. GB-SCT); also "home" for trip prep */
   holidayCountry?: string;
   holidayRegion?: string | null;
+  /** Events this many days ahead have their places looked up for the weather before they're opened; missing means 3 */
+  weatherDaysAhead?: number;
   /** Start point for travel times (crowd alerts) */
   homeAddress?: string;
 }
@@ -57,6 +60,27 @@ export class SettingsService {
 
       if (!this.settings.hasOwnProperty('darkMode')) this.settings.darkMode = false;
     }
+    return this.settings;
+  }
+
+  /**
+   * Adds the calendars that have no settings yet. An account new to this browser starts with the ones ticked in Google
+   * Calendar, so its year isn't empty; a calendar added later starts off
+   */
+  addCalendars(calendars: GoogleCalendar[]): Settings {
+    const settings = this.getSettings();
+    const known = new Set(settings.calendars.map((c) => c.id));
+    const missing = calendars.filter((c) => !known.has(c.id));
+    if (!missing.length) return settings;
+    const newAccount = missing.length === calendars.length;
+    const added = missing.map((c) => ({
+      id: c.id,
+      allowed: newAccount && !!(c.selected || c.primary),
+      allowRecurring: false,
+      allowBirthdays: false,
+      showDeclinedEvents: false,
+    }));
+    this.setSettings({ ...settings, calendars: [...settings.calendars, ...added] });
     return this.settings;
   }
 

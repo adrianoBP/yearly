@@ -152,7 +152,7 @@ li + li {
 <article class="policy">
   <h1>Privacy Policy</h1>
   <!-- The deploy (.github/workflows/deploy.yml) puts the release version here before building -->
-  <p class="meta">Effective as of 22 December 2026 · Yearly <span>v0.0.0-dev</span></p>
+  <p class="meta">Effective as of 23 December 2026 · Yearly <span>v0.0.0-dev</span></p>
 
   <p>This privacy policy explains how Yearly (the "Application"), a web app at
     <a href="https://yearly.adrianobp.dev">yearly.adrianobp.dev</a> that shows your Google Calendar one year per page,
@@ -204,7 +204,46 @@ li + li {
         <a href="https://policies.google.com/privacy"
            target="_blank"
            rel="noopener noreferrer">Google's privacy policy</a>.</li>
-      <li>The optional services you choose to connect, described in section 4.</li>
+      <li>Free services that some features need. Your browser asks them directly, only for what the feature needs, and never
+        sends them an event's title or description, or your name or email address. Like any website, they see your IP
+        address. You can turn each feature off in Settings.
+        <ul>
+          <li>Weather warnings, on unless you turn them off: the place written in an event goes to
+            <a href="https://osmfoundation.org/wiki/Privacy_Policy"
+               target="_blank"
+               rel="noopener noreferrer">OpenStreetMap</a>, or to
+            <a href="https://www.komoot.com/privacy"
+               target="_blank"
+               rel="noopener noreferrer">Photon by komoot</a> when OpenStreetMap can't find it or doesn't answer, to get its position on the
+            map. Links starting with http, such as a video call's, are left out. The position goes to
+            <a href="https://open-meteo.com/en/terms"
+               target="_blank"
+               rel="noopener noreferrer">Open-Meteo</a> for the forecast. This happens for events in the next 3 days (or
+            up to 10, if you choose so in Settings) when Yearly opens, and for later ones when you open them or their day. A place already looked up is kept in your
+            browser for a month, and only its forecast is asked for again.</li>
+          <li>"Where to be", when you open it: that day's places are looked up in the same way, and their positions go to
+            <a href="https://www.fossgis.de/datenschutzerkl%C3%A4rung/"
+               target="_blank"
+               rel="noopener noreferrer">FOSSGIS</a> or, for public transport and with the time you'd leave,
+            <a href="https://transitous.org/"
+               target="_blank"
+               rel="noopener noreferrer">Transitous</a> for the route. The map's pictures come from
+            <a href="https://openfreemap.org/privacy/"
+               target="_blank"
+               rel="noopener noreferrer">OpenFreeMap</a>,
+            <a href="https://www.esri.com/en-us/privacy/overview"
+               target="_blank"
+               rel="noopener noreferrer">Esri</a> (satellite) and
+            <a href="https://aws.amazon.com/privacy/"
+               target="_blank"
+               rel="noopener noreferrer">Amazon Web Services</a> (terrain), which can tell which area you look at.</li>
+          <li>The leave planner, when you open it: the country you choose goes to
+            <a href="https://date.nager.at/"
+               target="_blank"
+               rel="noopener noreferrer">Nager.Date</a> for its public holidays.</li>
+        </ul>
+      </li>
+      <li>The optional services you choose to connect with your own key, described in section 4.</li>
       <li>When required by law, such as to comply with a subpoena or similar legal process.</li>
     </ul>
   </section>
@@ -320,7 +359,9 @@ li + li {
     <ul>
       <li>Your calendars and events stay in your Google Calendar. The Service Provider's server never stores them, except
         the title of an upcoming event in a notification alert, if you turn notifications on (section 4).</li>
-      <li>Your settings stay in your browser and in the hidden app folder in your Google Drive until you delete them.</li>
+      <li>Your settings stay in your browser, and your API keys and map choices also in the hidden app folder in your Google
+        Drive, until you delete them. Logging out removes the API keys, map choices, home address and saved copies of your
+        data from that browser, but not the choice of which calendars to show.</li>
       <li>The encrypted sign-in token is deleted when you log out, or automatically after 180 days without use.</li>
       <li>Notification alerts are deleted once sent. A device's notification data is deleted when you turn
         notifications off or log out, or automatically after 60 days without use.</li>

@@ -202,6 +202,12 @@ export class IntegrationsService {
     await this.request(id, url, { headers, ignoreLimit: true });
   }
 
+  /** For logging out; the same account gets its keys and counts back from its Drive */
+  forget() {
+    // The device id too: a new one keeps this device's counts in Drive apart, instead of starting them again
+    for (const name of [KEYS, USAGE, OTHER_USAGE, DEVICE_ID, CACHE]) localStorage.removeItem(name);
+  }
+
   /** This device's keys and usage, in the synced file's shape */
   syncData(): SyncFile {
     return { keys: load(KEYS), usage: { [this.deviceId]: load<UsageEntry>(USAGE) } };

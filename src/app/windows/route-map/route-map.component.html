@@ -161,7 +161,7 @@
                 <span class="place muted">
                   {{ stop.place }}
                   @if (stop.at === null) { · finding… }
-                  @if (stop.at === undefined) { · not found on the map }
+                  @if (stop.at === undefined) { · {{ stop.failed ? "couldn't be looked up, try again later" : 'not found on the map' }} }
                 </span>
               }
             </span>

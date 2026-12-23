@@ -2,6 +2,8 @@ import { Injectable, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { GoogleAuthService } from '../google/auth.service';
 import { MockAuthService } from '../mock/auth.service';
+import { SettingsService } from '../settings.service';
+import { SyncService } from '../sync.service';
 import { UserService } from './user.service';
 import { UtilService } from '../util.service';
 
@@ -43,6 +45,10 @@ export class AuthService {
   logOut(): void {
     this.userService.emailAddress = '';
     this.authService.logOut();
+    // The next person to sign in on this browser may be someone else
+    this.injector.get(SyncService).forget();
+    const settings = this.injector.get(SettingsService);
+    settings.setSettings({ ...settings.getSettings(), homeAddress: undefined });
     this.router.navigate(['/']);
   }
 }

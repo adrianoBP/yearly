@@ -14,8 +14,19 @@ export interface Place {
 /** Open-Meteo forecasts reach 16 days ahead */
 export const FORECAST_DAYS = 16;
 const DAY = 24 * 60 * 60 * 1000;
-/** Places looked up ahead of time per load: each new one is a request to OpenStreetMap */
+/** Places whose forecast is saved ahead of time per load */
 const MAX_PREFETCH = 20;
+/** Only events this close have a new place looked up before they're opened, unless Settings says otherwise */
+export const LOOK_UP_DAYS = 3;
+/** The choices in Settings; no more than 10, as OpenStreetMap discourages background lookups */
+export const LOOK_UP_CHOICES = [3, 5, 7, 10];
+/** Places don't move */
+const PLACE_TTL = 30 * DAY;
+// shortcut: spaces out this device's searches only, while OpenStreetMap's limit of one a second counts all users together;
+// with many thousands of daily users, send them through the Yearly server with one shared queue and cache
+const SEARCH_GAP = 1000;
+/** After OpenStreetMap refuses a search (its limit) or doesn't answer, how long Photon is asked instead */
+const SEARCH_BREAK = 10 * 60 * 1000;
 
 /** Places (OpenStreetMap Nominatim) and forecasts (Open-Meteo): both free, no key */
 @Injectable()
@@ -23,7 +34,7 @@ export class WeatherService {
   constructor(private integrations: IntegrationsService) {}
 
   async geocode(location: string): Promise<Place | null> {
-    const query = withoutRepeatedStreet(location.trim());
+    const query = this.query(location);
     if (!query) return null;
     const found = await this.search(query);
     if (found) return found;
@@ -35,7 +46,7 @@ export class WeatherService {
     // Nominatim wants exact names ("Nando's"); Photon, on the same OpenStreetMap data, forgives typos
     const photon = await this.integrations.fetchCached<{
       features: { geometry: { coordinates: [number, number] }; properties: { countrycode?: string } }[];
-    }>('https://photon.komoot.io/api/?limit=1&q=' + encodeURIComponent(query), `photon:${query.toLowerCase()}`, 30 * DAY);
+    }>('https://photon.komoot.io/api/?limit=1&q=' + encodeURIComponent(query), `photon:${query.toLowerCase()}`, PLACE_TTL);
     const [feature] = photon.features ?? [];
     if (!feature) {
       // Streets missing from the map ("6 Merchants Walk, …"): a UK postcode alone still pins the right street
@@ -47,14 +58,46 @@ export class WeatherService {
     return { lat, lon, country: (feature.properties.countrycode ?? '').toUpperCase() };
   }
 
-  /** OpenStreetMap's place search, keeping only a hit that carries the query's name */
+  /** What to search for: meeting links ("https://zoom.us/j/…") aren't places, and are private */
+  private query(location: string) {
+    return withoutRepeatedStreet(location.replace(/https?:\/\/\S+/gi, '').trim());
+  }
+
+  /** Whether the place was searched for in the last month, so finding it again asks OpenStreetMap nothing */
+  private isSaved(query: string) {
+    return Date.now() - (this.integrations.cachedAt(`place:${query.toLowerCase()}`) ?? 0) < PLACE_TTL;
+  }
+
+  /** Settles once the next search may go out */
+  private nextSearch: Promise<unknown> = Promise.resolve();
+  private breakUntil = 0;
+
+  /** OpenStreetMap's place search, keeping only a hit that carries the query's name; null as well while it isn't answering */
   private async search(query: string): Promise<Place | null> {
     const url =
       'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=' + encodeURIComponent(query);
-    // Places don't move: cache for a month, which also keeps us inside Nominatim's fair-use policy
-    const results = await this.integrations.fetchCached<
-      { lat: string; lon: string; display_name?: string; address?: { country_code?: string } }[]
-    >(url, `place:${query.toLowerCase()}`, 30 * DAY);
+    const request = () =>
+      this.integrations.fetchCached<{ lat: string; lon: string; display_name?: string; address?: { country_code?: string } }[]>(
+        url,
+        `place:${query.toLowerCase()}`,
+        PLACE_TTL
+      );
+    let answer: ReturnType<typeof request>;
+    if (this.isSaved(query)) answer = request();
+    else {
+      // One at a time and a second apart, whichever window asks
+      answer = this.nextSearch.then(async () => {
+        if (Date.now() < this.breakUntil) return [];
+        return request().catch(() => {
+          // Offline isn't its fault: it's asked again as soon as there's a connection
+          if (navigator.onLine) this.breakUntil = Date.now() + SEARCH_BREAK;
+          return [];
+        });
+      });
+      const pause = () => new Promise((resolve) => setTimeout(resolve, navigator.onLine && Date.now() >= this.breakUntil ? SEARCH_GAP : 0));
+      this.nextSearch = answer.then(pause);
+    }
+    const results = await answer;
     // Nominatim's best hit can be a namesake far away ("British Museum, London" gives a London Farm in Canada)
     const result = results.find((r) => namesPlace(query, r.display_name ?? ''));
     return result ? { lat: +result.lat, lon: +result.lon, country: (result.address?.country_code ?? '').toUpperCase() } : null;
@@ -96,21 +139,24 @@ export class WeatherService {
 
   private prefetching = false;
 
-  /** Saves the forecast of every upcoming event's place, so opening one offline still shows its weather */
-  async prefetch(events: Event[]) {
+  /**
+   * Saves the forecast of upcoming events' places, so opening one offline still shows its weather.
+   * Past the next few days, only for places already looked up: the others are when their event is opened or gets close
+   */
+  async prefetch(events: Event[], lookUpDays = LOOK_UP_DAYS) {
     if (this.prefetching || !navigator.onLine) return;
     this.prefetching = true;
     const today = moment().startOf('day');
+    const soon = upcomingLocations(events, moment(), lookUpDays, MAX_PREFETCH);
     try {
       for (const location of upcomingLocations(events, moment(), FORECAST_DAYS, MAX_PREFETCH)) {
+        if (!soon.includes(location) && !this.isSaved(this.query(location))) continue;
         try {
           const place = await this.geocode(location);
           if (place) await this.forecast(place, today, today.clone().add(FORECAST_DAYS, 'days'));
         } catch {
           // That place just has no saved forecast
         }
-        // OpenStreetMap's place search asks for no more than one request a second
-        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     } finally {
       this.prefetching = false;

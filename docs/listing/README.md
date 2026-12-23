@@ -26,13 +26,14 @@ makes the images in this folder again.
 |---|---|
 | App visibility | **Public**. This can't be changed once saved |
 | Installation settings | Individual + Admin Install |
-| App integration | **Web app** |
+| App integration | Tick **Web app** only. Not **Drive app**: that's for apps that open or create files from Google Drive. Yearly only keeps its settings in a hidden folder there, which the `drive.appdata` scope below covers |
 | Universal navigation URL | `https://yearly.adrianobp.dev/` |
-| Web app icons | `icon-48.png`, `icon-96.png` |
+| Web app icons | `icon-48.png`, `icon-96.png`, from this folder. Google's guide puts them on the store listing page, with the other icons |
 | Developer name | Adriano Boccardo |
 | Developer website URL | `https://yearly.adrianobp.dev/about` |
 | Developer email | Your own contact address: Google uses it for the review |
-| Trader status | Yours to decide: it's a statement under EU consumer law, and a trader's postal address is collected |
+| Trader status | Yours to decide: it's a statement under EU consumer law. A trader acts for their trade, business or profession, and must give a postal address. A non-trader acts for non-professional purposes |
+| Application website URL (optional) | `https://yearly.adrianobp.dev/about`: a page that describes the app. The navigation URL above is the app itself |
 
 ### OAuth scopes
 

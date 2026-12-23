@@ -20,7 +20,7 @@ Yearly is an Angular app hosted on Firebase. A small optional server on your own
 notifications and a few APIs that browsers can't call. You can [run your own copy](#set-up-your-own-copy).
 
 If Yearly is useful to you, you can support it on [GitHub Sponsors](https://github.com/sponsors/adrianoBP) or
-[Ko-fi](https://ko-fi.com/adrianobp) (also in the app's **More** menu and Settings; **Settings → Preferences → Show sponsor
+[Ko-fi](https://ko-fi.com/adrianobp) (also on the landing page, and in the app's **More** menu and Settings; **Settings → Preferences → Show sponsor
 links** hides them).
 
 - [Features](#features)
@@ -100,7 +100,8 @@ checklists. Typed Markdown (`## Heading`, `- [ ] to do`, `**bold**`) is formatte
 Extra details show underneath when they apply:
 
 - **Weather warnings:** the forecast for events with a place, up to 16 days ahead, with a warning for thunderstorms,
-  snow, likely rain, strong wind, heat or freezing cold (Open-Meteo, no key).
+  snow, likely rain, strong wind, heat or freezing cold (Open-Meteo, no key). It's saved for offline use for events in
+  the next 3 days (up to 10, in **Settings → Features**), and for later ones at a place you've already looked at.
 - **Travel buffers:** the driving time from the previous event and to the next, with a warning when it's tight or
   late (free TomTom key).
 - **Crowd and traffic alerts:** concerts, shows and matches near the venue around the same time (free Ticketmaster
@@ -171,7 +172,7 @@ alerts the next time Yearly opens.
 **Settings** has:
 
 - **Calendars:** which calendars to show, and per calendar whether to include repeating events, birthdays and
-  declined events.
+  declined events. The first time you sign in, the calendars ticked in Google Calendar are on, without those extras.
 - **Features:** a switch and a status for each feature, your home address (for travel times), and notifications for
   this device.
 - **API keys:** for each service, where to get a free key and how, a Test button, and how much of the free allowance
@@ -196,6 +197,9 @@ Weather (Open-Meteo), places (OpenStreetMap) and bank holidays (Nager.Date) need
 - API keys stay in your browser and your own Google Drive. Requests go from your device to each service, except
   football-data.org (and Ticketmaster when the browser can't reach it), which pass through the Yearly server without
   being stored or logged.
+- For weather and maps, your browser sends an event's place (never its title) to OpenStreetMap and the other free services
+  named in the privacy policy. Each of these features can be switched off in Settings.
+- Logging out removes your API keys, home address and saved calendar data from that browser.
 - With notifications on, the Yearly server keeps each upcoming alert (event title, time, short message) until it's
   sent, then deletes it. Logging out or turning notifications off deletes the device.
 - The Yearly server counts how many devices sign in and are used each day and month. Countries, device types, landing page
@@ -380,6 +384,7 @@ node --test server/yearly-server.test.mjs
 npx ng build
 ```
 
+- [AGENTS.md](AGENTS.md) says which components and styles to use, and what to keep to, for AI agents and people alike.
 - Set `mockData` to `true` in `src/app/app.config.ts` to try the app with a sample year and no Google sign-in.
   Remember to set it back.
 - `node docs/screenshots/take.mjs` retakes the README screenshots from that sample year, in headless Chrome. It

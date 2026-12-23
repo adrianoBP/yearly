@@ -118,6 +118,11 @@ export class GoogleAuthService {
     try {
       const error = answer.get('error');
       if (error) throw error === 'access_denied' ? 'Sign-in was cancelled.' : `Google refused the sign-in (${error}).`;
+      // Google lets people leave permissions unticked; without the calendar ones Yearly would open on an empty year
+      const granted = answer.get('scope')?.split(' ');
+      const needed = this.utilService.googleLoginScopes.split(' ').filter((scope) => scope.includes('/auth/calendar'));
+      if (granted && !needed.every((scope) => granted.includes(scope)))
+        throw 'Yearly needs your Google Calendar to show your year. Continue with Google again, and tick the calendar boxes when Google asks.';
       const code = answer.get('code');
       if (code == null) {
         this.saveToken(answer.get('access_token') ?? '', Number(answer.get('expires_in')));
@@ -195,14 +200,14 @@ export class GoogleAuthService {
     // A deliberate log out shows the account picker next time, to allow switching accounts
     localStorage.removeItem(GoogleAuthService.LOGIN_HINT_KEY);
     localStorage.removeItem(PINS_KEY);
-    // The offline copy of the calendar (ngsw-config.json dataGroup "google") doesn't outlive the account either.
+    // The offline copies of the calendar, routes and maps (ngsw-config.json dataGroups) don't outlive the account either.
     // Entries are emptied rather than the caches deleted: the running worker keeps its open handles to them.
     globalThis.caches
       ?.keys()
       .then((names) =>
         Promise.all(
           names
-            .filter((name) => name.includes(':data:google:'))
+            .filter((name) => name.includes(':data:'))
             .map(async (name) => {
               const cache = await caches.open(name);
               await Promise.all((await cache.keys()).map((request) => cache.delete(request)));

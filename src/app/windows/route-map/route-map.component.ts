@@ -35,6 +35,8 @@ interface Stop {
   n?: number;
   /** [lon, lat]; null while looking it up, undefined when there's no place or it wasn't found */
   at?: LonLat | null;
+  /** The place searches didn't answer, so whether it exists isn't known */
+  failed?: boolean;
   /** How to get here from the pin before, when picked for this leg alone */
   mode?: TravelMode;
   /** The road or rail way here from the pin before, and how long it takes; a straight line when unset */
@@ -337,9 +339,12 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     this.days().forEach((day) => this.applyChoices(day));
     this.draw();
 
-    // One at a time: OpenStreetMap's geocoder asks for no more than a request a second (lookups are cached)
+    // One at a time, so closing the map or moving to other days stops the lookups still to come
     for (const stop of this.stops.filter((s) => s.n)) {
-      const place = await this.weatherService.geocode(stop.place!).catch(() => null);
+      const place = await this.weatherService.geocode(stop.place!).catch(() => {
+        stop.failed = true;
+        return null;
+      });
       if (run !== this.run) return;
       stop.at = place ? [place.lon, place.lat] : undefined;
       this.cdr.markForCheck();

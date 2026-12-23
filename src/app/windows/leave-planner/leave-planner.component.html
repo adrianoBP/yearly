@@ -25,7 +25,7 @@
       <select aria-label="Region"
               [ngModel]="region ?? ''"
               (ngModelChange)="changeRegion($event)">
-        <option value="">Choose your region</option>
+        <option value="">Your region</option>
         @for (r of regions; track r) {
           <option [value]="r">{{ regionName(r) }}</option>
         }
