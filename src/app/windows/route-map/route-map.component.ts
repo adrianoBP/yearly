@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import type * as maplibre from 'maplibre-gl';
 import * as lucide from 'lucide';
 import moment from 'moment';
@@ -8,12 +8,13 @@ import { findFlight } from '../../features/flight';
 import { itinerary, mapsUrl } from '../../features/itinerary';
 import { directionsUrl, LonLat, Route, TransitPlan, TravelMode, transitRoute, travelTime } from '../../features/travel';
 import { Event } from '../../interfaces/event.interface';
+import { StatisticsService } from '../../services/statistics.service';
 import { SyncService } from '../../services/sync.service';
 import { WeatherService } from '../../services/weather.service';
 import { DatePickerComponent, toDateKey } from '../../shared/date-picker/date-picker.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { WindowParameters, WindowsService } from '../windows.service';
-import { PRIMARY, STYLES, STYLE_KEY, StyleId, addHillshade, byZoom, hovered, loadMapLibre, pinSize, scaled, styleFor } from './map-style';
+import { PRIMARY, ROUTE_CREDIT, STYLES, STYLE_KEY, StyleId, addHillshade, byZoom, hovered, loadMapLibre, pinSize, savedStyle, scaled, styleFor } from './map-style';
 import { arc, pinLabel } from './map-geometry';
 
 export interface RouteMapParameters extends WindowParameters {
@@ -49,8 +50,9 @@ interface Stop {
 /** Routes don't change: asked once per visit here, and kept across visits by the service worker (ngsw-config.json) */
 const paths = new Map<string, Promise<Route | null>>();
 
-async function fetchPath(url: string, read: (response: any) => Route | null): Promise<Route | null> {
+async function fetchPath(url: string, read: (response: any) => Route | null, asked?: () => void): Promise<Route | null> {
   if (!paths.has(url)) {
+    asked?.();
     const path = fetch(url, { signal: AbortSignal.timeout(15_000) })
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => (json ? read(json) : null))
@@ -73,6 +75,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   mapIcon = lucide.MapPinned;
   pinIcon = lucide.MapPin;
   routeIcon = lucide.Route;
+  loadingIcon = lucide.LoaderCircle;
   chevronIcon = lucide.ChevronDown;
   prevIcon = lucide.ChevronLeft;
   nextIcon = lucide.ChevronRight;
@@ -82,7 +85,8 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   directionsIcon = lucide.Navigation;
   syncIcons = { synced: lucide.CloudCheck, syncing: lucide.CloudUpload, local: lucide.CloudOff };
   styles = STYLES;
-  mapStyle: StyleId = STYLES.find((s) => s.id === localStorage.getItem(STYLE_KEY))?.id ?? 'positron';
+  online = navigator.onLine;
+  mapStyle = savedStyle(this.online);
   /** The leg whose menu is open */
   menuStop?: Stop;
   modes: { id: TravelMode; label: string; icon: lucide.IconNode }[] = [
@@ -135,6 +139,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     public windowsService: WindowsService,
     private weatherService: WeatherService,
     private sync: SyncService,
+    private statistics: StatisticsService,
     private ngZone: NgZone,
     /** Places, paths and the map arrive after awaits, which OnPush doesn't notice by itself */
     private cdr: ChangeDetectorRef
@@ -190,7 +195,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private addOverlay(map: maplibre.Map) {
-    map.addSource('route', { type: 'geojson', data: this.route() });
+    map.addSource('route', { type: 'geojson', data: this.route(), attribution: ROUTE_CREDIT });
     map.addSource('stops', { type: 'geojson', data: this.pins() });
     // Straight legs dashed (a guess at the way), routed legs solid
     map.addLayer({
@@ -499,7 +504,9 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
       const leave = moment.min(from.event.endMoment, to.event.startMoment).toISOString();
       return fetchPath(
         `https://api.transitous.org/api/v1/plan?fromPlace=${a[1]},${a[0]}&toPlace=${b[1]},${b[0]}&time=${leave}`,
-        (plan: TransitPlan) => transitRoute(plan)
+        (plan: TransitPlan) => transitRoute(plan),
+        // shortcut: also counts the ones the service worker answers from its copy, so the total errs high
+        () => this.statistics.countRequest('transit-request')
       );
     }
     // FOSSGIS's OSRM servers, which openstreetmap.org's own directions use: free, no key
@@ -544,6 +551,21 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
     // The first fit jumps, so the cover lifts on the right place; later pins glide the view along
     this.map.fitBounds(bounds, { ...options, duration: this.framed ? 600 : 0 });
     this.framed = true;
+  }
+
+  /** What's still loading, for the cover and then the note over the map. Places take about a second each (WeatherService's queue) */
+  progress() {
+    const places = this.stops.filter((s) => s.n);
+    const looked = places.filter((s) => s.at !== null).length;
+    if (looked < places.length) return places.length > 1 ? `Finding places… ${looked} of ${places.length}` : 'Finding places…';
+    return this.routing ? 'Finding routes…' : 'Loading the map…';
+  }
+
+  /** Offline, a satellite view already open keeps the pictures it has; it just can't be chosen */
+  @HostListener('window:online')
+  @HostListener('window:offline')
+  onConnectionChange() {
+    this.online = navigator.onLine;
   }
 
   /** Still loading the map or looking up places, as opposed to having none to show */

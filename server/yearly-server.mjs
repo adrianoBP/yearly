@@ -30,7 +30,8 @@
 //      /auth/token, /auth/refresh   count the device as new or active, from the sign-ins kept anyway (3), unless it said
 //                                   no; its country and type are looked at only if it said yes. &last=2026-12-22 says
 //                                   when it was last counted, so logging out and in again doesn't count it twice
-//      POST /stats/<name>           a landing page visit or a feature opened; the app sends these only after a yes
+//      POST /stats/<name>           a landing page visit, a feature opened or a public transport lookup (each one, as
+//                                   Transitous has a limit); the app sends these only after a yes
 //    Countries come from DB-IP's free list, countries.csv next to this file (install.sh downloads it); without it
 //    they're unknown. The dashboard is on its own port (PORT + 1), which Apache doesn't pass on: see README.md.
 //
@@ -162,26 +163,24 @@ const formatDate = (period, options) => new Intl.DateTimeFormat('en-GB', { ...op
 
 /**
  * Counts over time as a smooth line over a fading area, with an invisible column per day or month for the labels.
- * Hovering a day or month shows its value in the corner; days still to come stay empty.
+ * Hovering a day or month shows its value in the corner.
  */
 function timeChart(title, points) {
-  const known = points.filter((point) => !point.future);
-  const peak = Math.max(...known.map((point) => point.value));
-  const peakIndex = known.findIndex((point) => point.value === peak);
+  const peak = Math.max(...points.map((point) => point.value));
+  const peakIndex = points.findIndex((point) => point.value === peak);
   const height = (value) => (peak ? (value / peak) * 100 : 0);
   // Each point sits in the middle of its column; flat tangents keep the curve from passing the values
-  const curve = known
-    .map(({ value }, i) => (i ? `C${i} ${100 - height(known[i - 1].value)} ${i} ${100 - height(value)} ` : 'M') + `${i + 0.5} ${100 - height(value)}`)
+  const curve = points
+    .map(({ value }, i) => (i ? `C${i} ${100 - height(points[i - 1].value)} ${i} ${100 - height(value)} ` : 'M') + `${i + 0.5} ${100 - height(value)}`)
     .join('');
   const line = `<svg viewBox="0 0 ${points.length} 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a78d6" stop-opacity="0.35"/><stop offset="1" stop-color="#2a78d6" stop-opacity="0"/></linearGradient></defs><path d="${curve}V100H0.5Z" fill="url(#fade)"/><path class="stroke" d="${curve}"/></svg>`;
-  const column = ({ name, tick, value, future }, i) => {
-    if (future) return `<div class="column"><div class="track"></div><span class="tick">${tick}</span></div>`;
+  const column = ({ name, tick, value }, i) => {
     const label = peak && i === peakIndex ? `<span class="peak">${value}</span>` : '';
-    const dot = `<div class="dot${i === known.length - 1 ? ' last' : ''}"></div>`;
+    const dot = `<div class="dot${i === points.length - 1 ? ' last' : ''}"></div>`;
     return `<div class="column"><div class="track"><div class="stack" style="height:${height(value)}%">${label}${dot}</div></div><span class="tick">${tick}</span><span class="tip"><b>${value}</b> ${name}</span></div>`;
   };
   return `<figure class="card"><figcaption>${title}</figcaption>
-<div class="plot" role="img" aria-label="${title}. ${known.map((point) => `${point.name}: ${point.value}`).join(', ')}">${line}<div class="columns">${points.map(column).join('')}</div></div></figure>`;
+<div class="plot" role="img" aria-label="${title}. ${points.map((point) => `${point.name}: ${point.value}`).join(', ')}">${line}<div class="columns">${points.map(column).join('')}</div></div></figure>`;
 }
 
 /** The biggest counts as bars, the rest added up in one */
@@ -194,50 +193,79 @@ function rowChart(title, note, counts, name) {
     .join('')}</ul></figure>`;
 }
 
-/** The dashboard for one month ("2026-12"; the latest when not given or unknown) */
-export function dashboardPage(stats, wanted, today) {
-  const months = Object.keys(stats).filter((period) => period.length === 7).sort();
-  const month = months.includes(wanted) ? wanted : months.at(-1);
-  const monthName = (period) => formatDate(period, { month: 'long', year: 'numeric' });
+/** What the dashboard can look back over, today included, by its days in ?days= */
+const RANGES = { 3: '3 days', 7: '7 days', 10: '10 days', 14: '14 days', 30: '1 month', 90: '3 months', 180: '6 months' };
+
+/**
+ * The dashboard for the last days ("7"; a month when not given or unknown).
+ * `countedAt` is when each signed-in device was last counted: days' totals can't be added up to devices, as one used daily is in all of them.
+ */
+export function dashboardPage(stats, wanted, today, countedAt = []) {
+  const length = Object.hasOwn(RANGES, wanted) ? +wanted : 30;
+  const isoDay = (ago) => new Date(Date.parse(today) - ago * DAY).toISOString().slice(0, 10);
+  const firstDay = Object.keys(stats).filter((period) => period.length === 10).sort()[0];
   let content = '<p class="card">Nothing counted yet. The first sign-in shows up here.</p>';
   let picker = '';
-  if (month) {
-    const [previous, next] = [months[months.indexOf(month) - 1], months[months.indexOf(month) + 1]];
-    const link = (period, arrow, label) => (period ? `<a class="btn" href="?month=${period}" aria-label="${label}">${arrow}</a>` : `<span class="btn off">${arrow}</span>`);
-    picker = `<nav>${link(previous, '‹', 'Earlier month')}<strong>${monthName(month)}</strong>${link(next, '›', 'Later month')}</nav>`;
+  if (firstDay) {
+    picker = `<nav aria-label="Period">${Object.entries(RANGES)
+      .map(([days, label]) => `<a href="?days=${days}"${+days === length ? ' aria-current="page"' : ''}>${label}</a>`)
+      .join('')}</nav>`;
 
-    const totals = stats[month];
-    const tile = (label, field) =>
-      `<div class="card tile"><span>${label}</span><strong>${totals[field].toLocaleString('en-GB')}</strong><span class="muted">${
-        previous ? `${stats[previous][field].toLocaleString('en-GB')} in ${monthName(previous)}` : 'First month'
-      }</span></div>`;
-    const days = Array.from({ length: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+    // Days before the counting began would look like days without visitors
+    const daysBack = (from) => Array.from({ length }, (_, i) => isoDay(from + length - 1 - i)).filter((day) => day >= firstDay);
+    const [days, daysBefore] = [daysBack(0), daysBack(length)];
+    const sum = (list, field) => list.reduce((all, day) => all + (stats[day]?.[field] ?? 0), 0);
+    const merged = (field) => {
+      const counts = {};
+      for (const day of days) for (const [key, value] of Object.entries(stats[day]?.[field] ?? {})) counts[key] = (counts[key] ?? 0) + value;
+      return counts;
+    };
+    const date = (day) => formatDate(day, { day: 'numeric', month: 'long', year: 'numeric' });
+    const period = days[0] === isoDay(length - 1) ? `${date(days[0])} to ${date(today)}` : `Since ${date(days[0])}, when the counting began`;
+
+    const tile = (label, value, note) => `<div class="card tile"><span>${label}</span><strong>${value.toLocaleString('en-GB')}</strong><span class="muted">${note}</span></div>`;
+    const added = (label, field) =>
+      tile(label, sum(days, field), daysBefore.length === length ? `${sum(daysBefore, field).toLocaleString('en-GB')} in the ${RANGES[length]} before` : 'Nothing to compare with yet');
+    // A device that logged out has no sign-in left, but its day's total still has it
+    const active = Math.max(countedAt.filter((time) => time >= Date.parse(days[0])).length, ...days.map((day) => stats[day]?.active ?? 0));
+    const average = (sum(days, 'active') / days.length).toLocaleString('en-GB', { maximumFractionDigits: 1 });
+
+    const tickEvery = Math.ceil(days.length / 6);
     const daily = (field) =>
-      days.map((day, i) => ({ name: formatDate(day, { weekday: 'short', day: 'numeric', month: 'short' }), tick: i % 7 ? '' : i + 1, value: stats[day]?.[field] ?? 0, future: day > today }));
-    const monthly = (field) => months.slice(-12).map((period) => ({ name: monthName(period), tick: formatDate(period, { month: 'short' }), value: stats[period][field] }));
+      days.map((day, i) => ({
+        name: formatDate(day, { weekday: 'short', day: 'numeric', month: 'short' }),
+        tick: i % tickEvery ? '' : formatDate(day, { day: 'numeric', month: 'short' }),
+        value: stats[day]?.[field] ?? 0,
+      }));
+    const months = Object.keys(stats).filter((key) => key.length === 7).sort().slice(-12);
+    const monthly = (field) =>
+      months.map((month) => ({ name: formatDate(month, { month: 'long', year: 'numeric' }), tick: formatDate(month, { month: 'short' }), value: stats[month][field] }));
     const country = new Intl.DisplayNames('en', { type: 'region' });
-    const agreed = `From the ${total(totals.devices)} of ${totals.active} active devices that allowed it`;
-    content = `<section class="tiles">${tile('Active devices', 'active')}${tile('New devices', 'new')}${tile('Landing page visits', 'visits')}<div class="card tile"><span>Active today</span><strong>${(
-      stats[today]?.active ?? 0
-    ).toLocaleString('en-GB')}</strong><span class="muted">${formatDate(today, { day: 'numeric', month: 'long' })}</span></div></section>
+    const devices = merged('devices');
+    const share = Math.round((total(devices) / (sum(days, 'active') || 1)) * 100);
+    const onceADay = `Once a day per device that allowed it (${share}% of use)`;
+    content = `<p class="muted">${period}</p>
+<section class="tiles">${tile('Active devices', active, `${average} a day on average`)}${added('New devices', 'new')}${added('Landing page visits', 'visits')}${tile('Active today', stats[today]?.active ?? 0, formatDate(today, { day: 'numeric', month: 'long' }))}</section>
 <h2>Day by day</h2><section class="wide">${timeChart('Active devices', daily('active'))}${timeChart('New devices', daily('new'))}${timeChart('Landing page visits', daily('visits'))}</section>
-<h2>Who and what</h2><section>${rowChart('Countries', agreed, totals.countries, (code) => (code === 'ZZ' ? 'Unknown' : country.of(code)))}${rowChart('Devices', agreed, totals.devices, (device) => device)}${rowChart('Features', 'Counted at most once a day per device that allowed it', totals.features, (name) => FEATURE_NAMES[name] ?? name)}</section>
+<h2>Who and what</h2><section>${rowChart('Countries', onceADay, merged('countries'), (code) => (code === 'ZZ' ? 'Unknown' : country.of(code)))}${rowChart('Devices', onceADay, devices, (device) => device)}${rowChart('Features', onceADay, merged('features'), (name) => FEATURE_NAMES[name] ?? name)}</section>
+<h2>Public transport lookups</h2><p class="muted">Only from devices that allowed it (${share}% of use), so the real number is higher. Transitous asks apps that send more than 720 a day to <a href="https://transitous.org/api/">get in touch</a>.</p><section class="wide">${timeChart('Lookups a day', daily('transit'))}</section>
 <h2>Month by month</h2><section>${timeChart('Active devices', monthly('active'))}${timeChart('New devices', monthly('new'))}${timeChart('Landing page visits', monthly('visits'))}</section>`;
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Yearly statistics</title><style>
 :root { color-scheme: light; --text: #111827; --muted: #6b7280; --border: #e4e7ec; --series: #2a78d6; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { max-width: 76rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; font: 15px/1.4 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--text); background: #f6f7f9; }
-header, nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-header { justify-content: space-between; margin-bottom: 1.25rem; }
-nav strong { min-width: 9.5rem; text-align: center; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+h2 + .muted { margin: -0.5rem 0 0.75rem; }
+header { justify-content: space-between; margin-bottom: 0.75rem; }
+main > .muted:first-child { margin-bottom: 0.75rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0.15rem; padding: 0.2rem; background: #e9ecf1; border-radius: 10px; }
+nav a { padding: 0.35rem 0.75rem; font-size: 0.85rem; font-weight: 500; color: var(--muted); text-decoration: none; border-radius: 8px; transition: color 0.15s, background-color 0.15s; }
+nav a:hover { color: var(--text); }
+nav a[aria-current] { color: var(--text); background: #fff; box-shadow: 0 1px 2px rgb(17 24 39 / 0.15); }
 h1 { font-size: 1.5rem; letter-spacing: -0.03em; }
 h2 { margin: 1.75rem 0 0.75rem; font-size: 1.05rem; }
 .muted, footer { font-size: 0.8rem; color: var(--muted); }
-.btn { display: grid; place-items: center; width: 2rem; height: 2rem; color: inherit; text-decoration: none; background: #fff; border: 1px solid var(--border); border-radius: 8px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
-a.btn:hover { transform: translateY(-1px); }
-a.btn:active { transform: scale(0.94); }
-.off { opacity: 0.4; }
 section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; }
 .wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
 .tiles { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
@@ -259,7 +287,7 @@ svg { width: 100%; height: calc(10rem - 2.5rem - 1px); margin-top: 1.4rem; overf
 .stack { position: relative; display: flex; justify-content: center; width: min(100% - 2px, 24px); }
 .bar { background: var(--series); transition: background-color 0.15s; }
 .peak { position: absolute; bottom: calc(100% + 0.35rem); font-size: 0.72rem; font-weight: 600; }
-.tick { height: 1.1rem; font-size: 0.68rem; text-align: center; white-space: nowrap; color: var(--muted); }
+.tick { display: flex; justify-content: center; height: 1.1rem; font-size: 0.68rem; white-space: nowrap; color: var(--muted); }
 .tip { position: absolute; top: 0.7rem; right: 0.8rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; color: #fff; background: rgb(17 24 39 / 0.92); border-radius: 6px; opacity: 0; pointer-events: none; }
 .column:hover .tip { opacity: 1; }
 .rows li:hover .bar { background: #1c5cab; }
@@ -778,9 +806,10 @@ export function createServer({
       if (!mayAdd(`visits ${net}`)) return end(res, 429);
       count(undefined, (totals) => totals.visits++);
     } else {
-      if (!Object.hasOwn(FEATURE_NAMES, name)) return end(res, 404);
+      const isTransit = name === 'transit-request';
+      if (!isTransit && !Object.hasOwn(FEATURE_NAMES, name)) return end(res, 404);
       if (keepsSignIns && !signedIn(req)) return end(res, 401);
-      count(undefined, (totals) => increase(totals.features, name));
+      count(undefined, (totals) => (isTransit ? increase(totals, 'transit') : increase(totals.features, name)));
     }
     return end(res, 204);
   }
@@ -837,7 +866,8 @@ export function createServer({
       'Cache-Control': 'no-store',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
     });
-    res.end(dashboardPage(stats, new URLSearchParams(req.url.split('?')[1]).get('month'), isoDate()));
+    const countedAt = Object.values(sessions).map((session) => session.countedAt);
+    res.end(dashboardPage(stats, new URLSearchParams(req.url.split('?')[1]).get('days'), isoDate(), countedAt));
   });
 
   return { server, dashboard, tick, flush, vapid, devices: () => devices, sessions: () => sessions, stats: () => stats };

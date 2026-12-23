@@ -17,6 +17,7 @@ here, search `src/styles.css` and `src/app/shared` first, and copy how the neare
 | On or off | `<input type="checkbox" class="switch">` | A bare checkbox |
 | A button | `btn`, with `btn-primary` for the one main action and `btn-ghost` for a quiet one; `icon-btn` for an icon alone | New button styles |
 | An icon | `<svg [appIcon]="…">` with a Lucide icon | Emoji, image files or another icon set |
+| Something loading | `<svg class="spinning" [appIcon]="loadingIcon" />` with Lucide's `LoaderCircle`, beside words that say what | A new spinner |
 | A side panel or window | `WindowsService`, with `sheet-header`, `sheet-body` and `sheet-footer` | A new dialog |
 | A colour, corner, shadow or bounce | The variables at the top of `src/styles.css` | Fixed values |
 

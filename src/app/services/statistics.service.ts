@@ -4,11 +4,17 @@ import { UtilService } from './util.service';
 type Answer = 'yes' | 'no';
 
 const ANSWER = 'statistics';
+/** A yes as stored. Change it whenever more is counted: older ones are then asked again, as the privacy policy promises */
+const YES = 'yes-2';
 /** What this device already sent today: { day, names } */
 const SENT = 'statisticsSent';
 /** The day the server last counted this device; kept through a log out, so signing in again doesn't count it twice */
 const LAST = 'statisticsLast';
 
+const storedAnswer = (): Answer | null => {
+  const stored = localStorage.getItem(ANSWER);
+  return stored === YES ? 'yes' : stored === 'no' ? 'no' : null;
+};
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
@@ -18,7 +24,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 @Injectable({ providedIn: 'root' })
 export class StatisticsService {
   /** This device's answer; null until it's asked */
-  readonly answer = signal(localStorage.getItem(ANSWER) as Answer | null);
+  readonly answer = signal(storedAnswer());
 
   constructor(private utilService: UtilService) {}
 
@@ -29,7 +35,7 @@ export class StatisticsService {
 
   /** null asks again */
   setAnswer(answer: Answer | null) {
-    if (answer) localStorage.setItem(ANSWER, answer);
+    if (answer) localStorage.setItem(ANSWER, answer === 'yes' ? YES : answer);
     else localStorage.removeItem(ANSWER);
     if (answer !== 'yes') [SENT, LAST].forEach((key) => localStorage.removeItem(key));
     this.answer.set(answer);
@@ -54,6 +60,15 @@ export class StatisticsService {
     const names: string[] = stored?.day === day ? stored.names : [];
     if (names.includes(name)) return;
     localStorage.setItem(SENT, JSON.stringify({ day, names: [...names, name] }));
+    this.send(name);
+  }
+
+  /** Counts every single one, for services whose limit is in requests a day */
+  countRequest(name: string) {
+    if (this.available && this.answer() === 'yes') this.send(name);
+  }
+
+  private send(name: string) {
     const session = localStorage.getItem('googleSession');
     fetch(`${this.utilService.serverUrl}/stats/${name}`, {
       method: 'POST',

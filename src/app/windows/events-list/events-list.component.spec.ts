@@ -1,5 +1,23 @@
 import { layoutLanes, visibleRange } from './day-layout';
-import { retry } from './undo-stack';
+import { UndoStack, retry } from './undo-stack';
+
+describe('UndoStack', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks before an undo that loses something, and keeps the step after a no', async () => {
+    const ask = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    vi.stubGlobal('confirm', ask);
+    const run = vi.fn().mockResolvedValue(undefined);
+    const undo = new UndoStack(() => {}, () => {});
+    undo.saved('Event moved', run);
+    undo.saved('Event deleted', run, 'Guests are lost.');
+    await undo.undo();
+    expect([run.mock.calls.length, undo.steps.length]).toEqual([0, 2]);
+    await undo.undo();
+    await undo.undo();
+    expect([run.mock.calls.length, undo.steps.length, ask.mock.calls.length]).toEqual([2, 0, 2]);
+  });
+});
 
 describe('layoutLanes', () => {
   const block = (start: number, end: number) => ({ start, end, lane: 0, lanes: 1 });

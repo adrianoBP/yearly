@@ -1,4 +1,29 @@
 import { arc, pinLabel } from './map-geometry';
+import { STYLES, STYLE_KEY, keyWorks, savedStyle } from './map-style';
+
+describe('keyWorks', () => {
+  it('until the key expires, and never without one', () => {
+    const at = (day: string) => new Date(`${day}T12:00Z`);
+    expect(keyWorks('key', '2027-12-23', at('2027-12-22'))).toBe(true);
+    expect(keyWorks('key', '2027-12-23', at('2027-12-23'))).toBe(false);
+    expect(keyWorks('', '2027-12-23', at('2027-12-22'))).toBe(false);
+    expect(keyWorks('key', '', at('2027-12-22'))).toBe(false);
+  });
+});
+
+describe('savedStyle', () => {
+  afterEach(() => localStorage.clear());
+
+  it('opens the last look, unless it is gone: satellite needs a key, which tests have none of', () => {
+    expect(STYLES.map((s) => s.id)).toEqual(['positron', 'liberty', 'bright', 'dark', 'terrain']);
+    localStorage.setItem(STYLE_KEY, 'satellite');
+    expect(savedStyle(true)).toBe('positron');
+    localStorage.setItem(STYLE_KEY, 'dark');
+    expect(savedStyle(false)).toBe('dark');
+    localStorage.setItem(STYLE_KEY, 'gone');
+    expect(savedStyle(true)).toBe('positron');
+  });
+});
 
 describe('pinLabel', () => {
   it('lists a shared pin\'s numbers, with three or more in a row as a range', () => {

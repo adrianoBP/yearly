@@ -18,7 +18,7 @@ export async function retry<T>(save: () => Promise<T>, tries = 3, wait = 600): P
  * first await), then in Google. Undo takes them off one at a time.
  */
 export class UndoStack {
-  steps: { text: string; run: () => Promise<unknown> }[] = [];
+  steps: { text: string; run: () => Promise<unknown>; warning?: string }[] = [];
   /** Saves run one after another, so an undo never lands in Google before the change it undoes */
   private saving: Promise<unknown> = Promise.resolve();
 
@@ -28,15 +28,16 @@ export class UndoStack {
     private failed: (e: unknown, error: string) => void
   ) {}
 
-  /** Says what changed and adds it to the header's Undo (and Ctrl+Z) */
-  saved(text: string, run: () => Promise<unknown>) {
-    this.steps.push({ text, run });
+  /** Says what changed and adds it to the header's Undo (and Ctrl+Z); warning: what undoing can't bring back, asked about first */
+  saved(text: string, run: () => Promise<unknown>, warning?: string) {
+    this.steps.push({ text, run, warning });
     this.say(text);
   }
 
   async undo() {
-    const step = this.steps.pop();
-    if (!step) return;
+    const step = this.steps.at(-1);
+    if (!step || (step.warning && !confirm(`${step.warning}\n\nUndo anyway?`))) return;
+    this.steps.pop();
     const saved = step.run();
     // Named, as the change may be on another day than the one shown
     this.say(`Undone: ${step.text}`);

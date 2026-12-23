@@ -48,6 +48,9 @@ jobs:
           # A secret, so the address stays out of the repository and the public logs
           SERVER_URL: ${{ secrets.SERVER_URL }}
           VERSION: ${{ steps.version.outputs.version }}
+          # Esri's key for the map's satellite photos; the app holds it, but this keeps it out of the repository
+          SATELLITE_KEY: ${{ secrets.SATELLITE_KEY }}
+          SATELLITE_KEY_EXPIRES: ${{ secrets.SATELLITE_KEY_EXPIRES }}
         # The privacy policy is plain HTML, so its version is filled in before the build (after, it would break the
         # service worker's hash of the file)
         run: |
@@ -63,7 +66,12 @@ jobs:
           esac
           sed -i "s|YEARLY_APP_ORIGIN|$APP_ORIGIN|g" src/index.html public/robots.txt public/sitemap.xml public/privacy-policy.html public/about.html public/terms.html
           if grep -rl YEARLY_APP_ORIGIN src/index.html public; then echo "::error::YEARLY_APP_ORIGIN left in the files above" >&2; exit 1; fi
-          npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'"
+          # A date the app can't read would hide Satellite without a word
+          if [ -n "$SATELLITE_KEY" ] && ! [[ "$SATELLITE_KEY_EXPIRES" =~ ^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]]; then
+            echo "::error::SATELLITE_KEY_EXPIRES must be the day the key expires, written like 2027-12-23" >&2; exit 1
+          fi
+          npx ng build --define "YEARLY_VERSION='$VERSION'" --define "YEARLY_SERVER_URL='$SERVER_URL'" \
+            --define "YEARLY_SATELLITE_KEY='$SATELLITE_KEY'" --define "YEARLY_SATELLITE_KEY_EXPIRES='$SATELLITE_KEY_EXPIRES'"
 
       - name: Deploy
         uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0

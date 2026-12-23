@@ -120,10 +120,11 @@ description. Live gate, delay and status need a free Aviationstack key and show 
 
 A map of where your events are, numbered in the order you'll get to them, for one day or a few. For each step between
 two places, choose a straight line, walking, public transport or driving, and open the directions in Google Maps. The
-map can be light, detailed, bright, dark, satellite or terrain. Route choices sync between your devices.
+map can be light, detailed, bright, dark, satellite (online only) or terrain. Route choices sync between your devices.
 
 Open it from ••• More, or 📍 in the day view. Places come from OpenStreetMap, routes from OpenStreetMap's routing and
-Transitous, and the map from OpenFreeMap: none needs a key.
+Transitous, and the map from OpenFreeMap: none needs a key. Only the satellite photos, from Esri, do: without
+[yours](#satellite-photos), the map leaves that look out.
 
 ![Where to be](docs/screenshots/where-to-be.png)
 
@@ -204,7 +205,8 @@ Weather (Open-Meteo), places (OpenStreetMap) and bank holidays (Nager.Date) need
 - With notifications on, the Yearly server keeps each upcoming alert (event title, time, short message) until it's
   sent, then deletes it. Logging out or turning notifications off deletes the device.
 - The Yearly server counts how many devices sign in and are used each day and month. Countries, device types, landing page
-  visits and features used are counted only on devices that allow it: the app asks once. It keeps only totals and sets no
+  visits, features used and the number of public transport lookups are counted only on devices that allow it: the app asks
+  once. It keeps only totals and sets no
   cookies. IP geolocation by [DB-IP](https://db-ip.com).
 
 The full privacy policy is in the app at `/privacy-policy`.
@@ -255,8 +257,24 @@ stay out of the repository and are hidden in the public logs.
 | `VPS_HOST_KEY` | The server (recommended) | The VPS's own public key, so GitHub knows it's talking to your VPS and not an impostor (see step 3.6 below). Without it, each deploy trusts whatever key answers |
 | `LETSENCRYPT_EMAIL` | The server's first deploy | Your email address, for the free HTTPS certificate. Setting it means you accept the [Let's Encrypt terms](https://letsencrypt.org/repository/) |
 | `GOOGLE_CLIENT_SECRET` | Staying signed in | The OAuth client's secret, from Google Auth Platform → Clients (see [setup](#set-up-your-own-copy)) |
+| `SATELLITE_KEY` | The map's satellite look | An ArcGIS API key (see [below](#satellite-photos)) |
+| `SATELLITE_KEY_EXPIRES` | The map's satellite look | The day that key expires, such as `2027-12-23` |
 
 Without the server secrets, the app still deploys, with the features that need the server switched off.
+
+### Satellite photos
+
+Optional. Esri's photos are free up to 2 million map tiles a month. Don't add a payment method to the account: without
+one, the photos stop at the limit instead of costing anything.
+
+1. Create a free [ArcGIS Location Platform](https://location.arcgis.com/) account.
+2. Under **Content → My content → New item → Developer credentials → API key credentials**, make a key with only the
+   privilege **Location services → Basemaps → Static basemap tiles**, your app's address as its referrer (the key can be
+   seen in the app, so this limits where it works), and the latest expiry date it allows, a year.
+3. Set the two secrets above, then deploy.
+
+From the day the key expires, the app leaves Satellite out. To renew it, generate the second key of the same credentials
+while the first still works, change both secrets, and run **Actions → Deploy → Run workflow**.
 
 ### One-time setup
 

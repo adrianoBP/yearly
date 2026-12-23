@@ -25,6 +25,9 @@ export interface Event {
   reminders?: number[];
   /** Google's own reminders field, sent back on save so untouched events keep following their calendar's defaults */
   googleReminders?: { useDefault: boolean; overrides?: GoogleReminder[] };
+  /** Has guests, or is one of a repeating series: undoing its deletion brings back neither */
+  hasGuests?: boolean;
+  repeats?: boolean;
 
   // Custom properties
   isFirstDay: boolean;

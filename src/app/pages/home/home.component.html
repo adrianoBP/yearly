@@ -188,7 +188,13 @@
               (click)="moreMenu.hidePopover(); logOut()">
         <svg class="i-out"
              [appIcon]="exitIcon" />
-        Log out
+        <span>
+          Log out
+          <!-- The server revokes Yearly's access at Google, which ends every device's sign-in; without it only this one ends -->
+          @if (utilService.serverUrl) {
+            <small>This signs you out on all your devices</small>
+          }
+        </span>
       </button>
     </div>
     <a class="icon-btn settings-btn"

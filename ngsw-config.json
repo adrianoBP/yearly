@@ -43,9 +43,9 @@
     },
     {
       "name": "map",
+      "version": 2,
       "urls": [
         "https://tiles.openfreemap.org/**",
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/**",
         "https://s3.amazonaws.com/elevation-tiles-prod/**"
       ],
       "cacheConfig": {

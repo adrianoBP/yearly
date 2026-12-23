@@ -372,16 +372,20 @@
 }
 
 /* Icons here hold still: the window has enough moving already. Only the loading ones move, to say something is happening */
-:host ::ng-deep svg.lucide:not(.tracing, .drop),
-:host ::ng-deep svg.lucide:not(.tracing, .drop) > * {
+:host ::ng-deep svg.lucide:not(.tracing, .drop, .spinning),
+:host ::ng-deep svg.lucide:not(.tracing, .drop, .spinning) > * {
   animation: none !important;
 }
 
-/* Over the map while routes are looked up, so lines don't change unannounced */
+/* Over the map while places and routes are looked up, so it's clear when it's done */
+.map-status svg {
+  color: var(--primary);
+}
+
 .map-status {
   position: absolute;
   top: 0.6rem;
-  left: 50%;
+  left: 0.6rem;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -392,14 +396,14 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   box-shadow: var(--shadow-sm);
-  transform: translateX(-50%);
+  white-space: nowrap;
   animation: status-in 0.35s var(--spring);
 }
 
 @keyframes status-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -0.5rem);
+    transform: translateY(-0.5rem);
   }
 }
 

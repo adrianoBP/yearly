@@ -758,6 +758,17 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
+/* -- SPINNER -- a LoaderCircle (or refresh) icon while something loads. Kept with reduced motion: it's the only sign of it */
+svg.spinning {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* -- MENUS -- popover lists of actions (the header's More menu, a leg's way of travel); each places its own */
 .menu {
   inset: auto;
@@ -811,6 +822,18 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
   padding-left: 0.85rem;
   padding-right: 0.45rem;
   outline: none;
+}
+
+.menu button:disabled {
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+/* A second, quieter line under an action */
+.menu small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 .menu .danger:is(:hover, :focus-visible) {

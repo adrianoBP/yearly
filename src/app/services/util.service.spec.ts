@@ -1,5 +1,20 @@
 import { Event } from '../interfaces/event.interface';
-import { canEditEvent, isWritableCalendar } from './util.service';
+import { GoogleCalendarEvent } from './google/calendar.service';
+import { UtilService, canEditEvent, isWritableCalendar } from './util.service';
+
+describe('googleEventToEvent', () => {
+  it('knows what undoing a deletion would lose', () => {
+    const util = new UtilService('1', false, 'id', 'scopes', '');
+    const lost = (extra: object) => {
+      const event = util.googleEventToEvent({ start: { date: '2026-12-23' }, end: { date: '2026-12-24' }, ...extra } as GoogleCalendarEvent, '', '');
+      return [event.hasGuests, event.repeats];
+    };
+    const me = { email: 'me@example.com', self: true };
+    expect(lost({ attendees: [me] })).toEqual([false, false]);
+    expect(lost({ attendees: [me, { email: 'sam@example.com' }] })).toEqual([true, false]);
+    expect(lost({ recurringEventId: 'series' })).toEqual([false, true]);
+  });
+});
 
 describe('canEditEvent', () => {
   const me = 'me@example.com';

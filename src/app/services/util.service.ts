@@ -62,6 +62,8 @@ export class UtilService {
       canWrite,
       reminders: popupMinutes(event.reminders?.useDefault === false ? event.reminders.overrides : defaultReminders),
       googleReminders: event.reminders,
+      hasGuests: event.attendees?.some((guest) => !guest.self) ?? false,
+      repeats: event.recurringEventId != null,
 
       startMoment,
       endMoment,

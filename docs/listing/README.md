@@ -106,7 +106,7 @@ Google Calendar™, Google Tasks™ and Google Drive™ are trademarks of Google
 
 | Field | Value |
 |---|---|
-| Category | The closest one to calendars, planning or productivity |
+| Category | **Productivity → Task management**, where other calendar apps are |
 | Pricing | **Free of charge** |
 | Application icons | `icon-32.png`, `icon-48.png`, `icon-96.png`, `icon-128.png` |
 | Application card banner | `card-banner.png` (220×140) |

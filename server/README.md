@@ -95,7 +95,11 @@ Running your own copy? Change the link in `landing.component.html` and `settings
 ## Statistics
 
 The dashboard is never on the internet: it's on the VPS's own port 8788, which Apache doesn't pass on, so you reach it
-through SSH. On your computer, with your usual login to the VPS, run this and leave it open:
+through SSH. On Windows, double-click [`statistics.cmd`](statistics.cmd): it asks for the server, your username and your
+password for the VPS, then opens the dashboard in your browser. Closing its window closes the way in. It remembers the
+server and username in `.yearly-statistics` in your user folder, never the password.
+
+Anywhere else, with your usual login to the VPS, run this and leave it open:
 
 ```sh
 ssh -N -L 8788:localhost:8788 <user>@<your VPS>
@@ -104,11 +108,16 @@ ssh -N -L 8788:localhost:8788 <user>@<your VPS>
 Then open <http://localhost:8788>. Ctrl+C in the terminal closes the way in. Anything else running on the VPS can also read
 the page, which holds only totals.
 
+The buttons at the top choose how far back it looks: 3, 7, 10 or 14 days, or 1, 3 or 6 months (30, 90 or 180 days), today
+included. **Month by month** at the bottom always shows the last 12 months.
+
 - **Active and new devices** come from the sign-ins the server keeps anyway, so they cover every device except those that
   said no. They're devices, not people: a phone and a laptop count as two, and logging out and in again
   counts as new, unless the device allowed statistics (it then remembers the day it was last counted).
 - **Countries, device types, features and landing page visits** need a yes to the question the app asks once on each
   device, as EU rules want, so they cover only part of the visitors. Visits and features count once a day per device.
+- **Public transport lookups** ("Where to be") are counted each time, also only after a yes, so the real number is higher.
+  [Transitous](https://transitous.org/api/), which answers them, asks apps to get in touch above 720 a day.
 - Countries come from DB-IP's free list, which each install or update downloads again to `/opt/yearly/countries.csv`.
 
 ## Against bots and floods

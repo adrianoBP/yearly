@@ -487,6 +487,9 @@ test('counts visits, a few a day per network, and known features of signed-in de
     assert.equal((await call('POST', '/stats/search')).status, 401);
     const headers = await signIn();
     assert.equal((await call('POST', '/stats/search', { headers })).status, 204);
+    assert.equal((await call('POST', '/stats/transit-request')).status, 401);
+    for (let i = 0; i < 2; i++) assert.equal((await call('POST', '/stats/transit-request', { headers })).status, 204);
+    assert.equal(app.stats()['2026-11-25'].transit, 2);
     for (const name of ['nonsense', '__proto__', 'toString']) assert.equal((await call('POST', `/stats/${name}`, { headers })).status, 404);
     assert.equal(app.stats()['2026-11'].visits, 20);
     assert.deepEqual(app.stats()['2026-11-25'].features, { search: 1 });
@@ -495,18 +498,29 @@ test('counts visits, a few a day per network, and known features of signed-in de
   }
 });
 
-test('the dashboard shows a month, only to this machine', async () => {
+test('the dashboard looks back over some days, only to this machine', async () => {
   const totals = (active) => ({ active, new: 2, visits: 5, countries: { GB: 3, ZZ: 1 }, devices: { 'Android, Chrome': 4 }, features: { 'route-map': 2 } });
-  const stats = { '2026-11': totals(6), '2026-12-02': totals(3), '2026-12': totals(1234) };
-  const latest = dashboardPage(stats, null, '2026-12-22');
-  for (const text of ['December 2026', '1,234', '6 in November 2026', 'United Kingdom', 'Unknown', 'Where to be (map)', '<b>3</b> Wed 2 Dec', 'From the 4 of 1234'])
-    assert.ok(latest.includes(text), text);
-  assert.ok(dashboardPage(stats, '2026-11', '2026-12-22').includes('First month'));
-  // Days to come aren't drawn as zeros
-  assert.ok(latest.includes('Tue 22 Dec') && !latest.includes('Wed 23 Dec'));
-  assert.ok(!latest.includes('NaN'));
-  assert.ok(!dashboardPage(stats, '"><script>', '2026-12-22').includes('<script'));
-  assert.ok(dashboardPage({}, null, '2026-12-22').includes('Nothing counted yet'));
+  const today = '2026-12-22';
+  const stats = { '2026-12-02': { ...totals(5), transit: 731 }, '2026-12-19': totals(5), '2026-12-20': totals(5), '2026-12-22': totals(6), '2026-12': totals(1234) };
+  const seen = ['2026-12-19T23:59Z', '2026-12-20T00:00Z', ...Array(7).fill('2026-12-22T09:00Z')].map((time) => Date.parse(time));
+  const page = (days, countedAt = [...seen, undefined]) => dashboardPage(stats, days, today, countedAt);
+  const tile = (html, label) => html.match(new RegExp(`<span>${label}</span><strong>(.*?)</strong><span class="muted">(.*?)</span>`)).slice(1);
+
+  const threeDays = page('3');
+  assert.ok(threeDays.includes('20 December 2026 to 22 December 2026'));
+  // Devices, not device days: used on both days they still count once
+  assert.deepEqual(tile(threeDays, 'Active devices'), ['8', '3.7 a day on average']);
+  assert.deepEqual(tile(threeDays, 'New devices'), ['4', '2 in the 3 days before']);
+  assert.ok(!threeDays.includes('Sat 19 Dec') && threeDays.includes('<b>0</b> Mon 21 Dec') && threeDays.includes('(73% of use)'));
+  // Logged out since, so only the day's total knows them
+  assert.equal(tile(page('3', []), 'Active devices')[0], '6');
+
+  const month = page(null);
+  for (const text of ['Since 2 December 2026', 'Nothing to compare with yet', 'United Kingdom', 'Unknown', 'Where to be (map)', '<b>731</b> Wed 2 Dec', '<b>1234</b> December 2026', 'aria-current="page">1 month'])
+    assert.ok(month.includes(text), text);
+  assert.ok(!month.includes('NaN') && !month.includes('Tue 1 Dec'));
+  for (const unknown of ['"><script>', 'toString', '5', '']) assert.equal(page(unknown), month);
+  assert.ok(dashboardPage({}, null, today).includes('Nothing counted yet'));
 
   const { app, call, close } = await start();
   await new Promise((resolve) => app.dashboard.listen(0, '127.0.0.1', resolve));

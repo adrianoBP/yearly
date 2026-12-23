@@ -30,17 +30,19 @@
            [attr.aria-hidden]="framed">
         @if (nothingToShow()) {
           <span role="status">No places to show on the map</span>
+        } @else if (!online) {
+          <span role="status">You're offline, so the map may not load</span>
         } @else {
           <svg class="drop" [appIcon]="pinIcon"
                size="1.75rem" />
-          <span role="status">Finding places…</span>
+          <span role="status">{{ progress() }}</span>
         }
       </div>
-      @if (routing && framed) {
+      @if (framed && (finding() || routing)) {
         <div class="map-status"
              role="status">
-          <svg class="tracing" [appIcon]="routeIcon" />
-          Finding routes…
+          <svg class="spinning" [appIcon]="loadingIcon" />
+          {{ progress() }}
         </div>
       }
     </div>
@@ -192,8 +194,10 @@
   @for (s of styles; track s.id) {
     <button role="menuitemradio"
             [attr.aria-checked]="mapStyle === s.id"
+            [disabled]="s.id === 'satellite' && !online"
             (click)="styleMenu.hidePopover(); setMapStyle(s.id)">
       {{ s.label }}
+      @if (s.id === 'satellite' && !online) { (needs internet) }
       @if (mapStyle === s.id) {
         <svg class="check" [appIcon]="checkIcon" />
       }

@@ -139,19 +139,9 @@
   }
 }
 
-svg.spinning {
-  animation: spin 0.8s linear infinite;
-}
-
 @keyframes icon-turn {
   50% {
     transform: rotate(90deg);
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 

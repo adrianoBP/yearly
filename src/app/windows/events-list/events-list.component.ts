@@ -958,7 +958,8 @@ export class EventsListComponent implements OnInit, OnDestroy {
       (e) => (this.failed(e, "Couldn't delete it from Google Calendar."), false)
     );
     // shortcut: undo makes a new event from the deleted one's title, times, place, notes and reminders; guests and
-    // repeats aren't brought back (Google's trash can't be reached through the API). Restore from Google if that matters.
+    // repeats aren't brought back (Google's trash can't be reached through the API), which undoing warns about.
+    const lost = [event.hasGuests && 'without its guests', event.repeats && 'no longer part of its repeating series'].filter(Boolean).join(' and ');
     this.undo.saved('Event deleted', async () => {
       this.show(event);
       if (!(await gone)) return; // Never left Google
@@ -970,7 +971,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.parameters.onEventDeleted?.(old);
       this.parameters.onEventUpdated?.(event);
       this.rebuild();
-    });
+    }, lost && `Undo adds "${event.title}" back as a new event, ${lost}. To get it back as it was, restore it from the bin in Google Calendar instead.`);
   }
 
   /** Takes an event off this panel and the calendar behind */

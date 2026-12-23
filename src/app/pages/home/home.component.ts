@@ -104,7 +104,7 @@ export class HomeComponent {
     public calendarService: CalendarService,
     private settingsService: SettingsService,
     public windowsService: WindowsService,
-    private utilService: UtilService,
+    public utilService: UtilService,
     private userService: UserService,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef,

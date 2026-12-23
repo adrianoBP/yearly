@@ -30,6 +30,25 @@ describe('StatisticsService', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it('counts every request, only while allowed', () => {
+    const statistics = create();
+    statistics.countRequest('transit-request');
+    expect(send).not.toHaveBeenCalled();
+    statistics.setAnswer('yes');
+    statistics.countRequest('transit-request');
+    statistics.countRequest('transit-request');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again after a yes to less, but keeps a no', () => {
+    localStorage.setItem('statistics', 'yes');
+    expect(create().answer()).toBeNull();
+    create().setAnswer('yes');
+    expect(create().answer()).toBe('yes');
+    create().setAnswer('no');
+    expect(create().answer()).toBe('no');
+  });
+
   it('remembers when it was counted only while allowed', () => {
     const statistics = create();
     statistics.counted();
@@ -47,8 +66,9 @@ describe('StatisticsService', () => {
     statistics.setAnswer('yes');
     statistics.setAnswer(null);
     statistics.count('visit');
-    localStorage.setItem('statistics', 'yes');
+    statistics.setAnswer('yes');
     create('').count('visit');
+    create('').countRequest('transit-request');
     expect(send).not.toHaveBeenCalled();
   });
 });
