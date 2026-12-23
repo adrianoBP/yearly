@@ -283,6 +283,8 @@
 /* Hover preview of a day's events */
 .preview {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 8;
   width: 256px;
   padding: 0.6rem 0.75rem 0.65rem;
@@ -291,7 +293,16 @@
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
   pointer-events: none;
-  animation: preview-in 0.14s ease-out;
+  /* The edge next to the day, also when .above */
+  transform-origin: top;
+  animation: preview-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition:
+    translate 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.preview.leaving {
+  animation: preview-out 0.14s ease-in forwards;
 }
 
 .preview.above {
@@ -317,6 +328,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.85rem;
+  animation: rise-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .preview .dot {
@@ -349,6 +361,26 @@
 @keyframes preview-in {
   from {
     opacity: 0;
+    scale: var(--shrink, 0.95);
+  }
+}
+
+@keyframes preview-out {
+  to {
+    opacity: 0;
+    scale: var(--shrink, 0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still fades: animate.leave needs an animation to end before it removes the preview */
+  .preview {
+    --shrink: 1;
+    transition: none;
+  }
+
+  .preview li {
+    animation: none;
   }
 }
 

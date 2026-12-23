@@ -222,9 +222,9 @@
 @if (preview) {
   <div class="preview"
        role="tooltip"
+       animate.leave="leaving"
        [class.above]="preview.above"
-       [style.left.px]="preview.left"
-       [style.top.px]="preview.top">
+       [style.translate]="preview.left + 'px ' + preview.top + 'px'">
     <p class="preview-date">{{ preview.day.label }}</p>
     <ul>
       @for (event of preview.events.slice(0, 5); track event.id) {

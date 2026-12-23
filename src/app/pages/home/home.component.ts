@@ -96,6 +96,7 @@ export class HomeComponent {
 
   /** Hover preview of a day's events (pointer devices only) */
   preview: { day: Day; events: Event[]; left: number; top: number; above: boolean } | null = null;
+  private previewTimer?: number;
   private readonly canHover = matchMedia('(hover: hover)').matches;
 
   constructor(
@@ -159,10 +160,19 @@ export class HomeComponent {
   }
 
   onDayHover(hover: DayHover | null) {
+    clearTimeout(this.previewTimer);
     if (this.drag) return;
     this.focusEventLines(this.canHover && !this.calendarService.isAddingEvent ? hover?.events ?? [] : []);
-    if (!hover || !this.canHover || this.calendarService.isAddingEvent || this.windowsService.anyWindowOpen()) {
+    if (!this.canHover || this.calendarService.isAddingEvent || this.windowsService.anyWindowOpen()) {
       this.preview = null;
+      return;
+    }
+    if (!hover) {
+      // Stays a moment, so that moving to another day glides the same preview there instead of opening a new one
+      this.previewTimer = window.setTimeout(() => {
+        this.preview = null;
+        this.cdr.markForCheck();
+      }, 100);
       return;
     }
     const rect = hover.element.getBoundingClientRect();
@@ -172,8 +182,9 @@ export class HomeComponent {
     this.preview = {
       day: hover.day,
       events: [...hover.events].sort((a, b) => a.startMoment.valueOf() - b.startMoment.valueOf()),
-      left: Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 8), innerWidth - width - 8),
-      top: above ? rect.top - 8 : rect.bottom + 8,
+      // Whole pixels: text blurs between them
+      left: Math.round(Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 8), innerWidth - width - 8)),
+      top: Math.round(above ? rect.top - 8 : rect.bottom + 8),
       above,
     };
   }
@@ -260,6 +271,7 @@ export class HomeComponent {
 
   ngOnDestroy() {
     clearTimeout(this.notifyTimer);
+    clearTimeout(this.previewTimer);
     clearInterval(this.badgeTimer);
     this.stopWatchingToday?.();
   }
