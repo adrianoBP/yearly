@@ -19,11 +19,7 @@ export class MonthComponent {
   @Input({ required: true }) month!: Month;
   @Input({ required: true }) eventsByDay!: Map<string, Event[]>;
   @Input() isAddingEvent = false;
-  @Output() dayClick = new EventEmitter<{
-    date: Date;
-    events: Event[];
-    mouseEvent: MouseEvent;
-  }>();
+  @Output() dayClick = new EventEmitter<{ date: Date; mouseEvent: MouseEvent }>();
   @Output() dayHover = new EventEmitter<DayHover | null>();
 
   readonly weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -35,6 +31,6 @@ export class MonthComponent {
     const date = new Date(day.date);
     date.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
 
-    this.dayClick.emit({ date, events: this.eventsByDay.get(day.key) ?? [], mouseEvent });
+    this.dayClick.emit({ date, mouseEvent });
   }
 }

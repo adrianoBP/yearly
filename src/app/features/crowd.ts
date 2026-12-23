@@ -8,11 +8,11 @@ export interface NearbyEvent {
 }
 
 /** Only crowds starting within this many hours of the user's event matter for traffic */
-export const CROWD_WINDOW_HOURS = 3;
+const CROWD_WINDOW_HOURS = 3;
 /** And within this distance of the venue */
 export const CROWD_RADIUS_KM = 3;
 
-export function withinWindow(start: Date, eventStart: Date) {
+function withinWindow(start: Date, eventStart: Date) {
   return Math.abs(start.getTime() - eventStart.getTime()) <= CROWD_WINDOW_HOURS * 60 * 60 * 1000;
 }
 

@@ -693,7 +693,7 @@ export function createServer({
 
   async function auth(req, res, pathname, origin, net, ip) {
     if (req.method !== 'POST') return end(res, 405);
-    if (!google.clientId || !google.clientSecret) return end(res, 503, { error: 'not_configured' });
+    if (!keepsSignIns) return end(res, 503, { error: 'not_configured' });
     const client = { client_id: google.clientId, client_secret: google.clientSecret };
 
     if (pathname === '/auth/token') {
@@ -726,8 +726,9 @@ export function createServer({
       const session = b64url(crypto.randomBytes(32));
       // Full: the device that went longest without opening Yearly signs in again next time
       if (Object.keys(sessions).length >= MAX_SESSIONS) dropOldest(sessions, 'usedAt');
-      sessions[sha256(session).toString('hex')] = { sealed: sealToken(answer.body.refresh_token, session), usedAt: now() };
-      countDevice(req, ip, sessions[sha256(session).toString('hex')], true);
+      const key = sha256(session).toString('hex');
+      sessions[key] = { sealed: sealToken(answer.body.refresh_token, session), usedAt: now() };
+      countDevice(req, ip, sessions[key], true);
       saveSessions();
       return end(res, 200, { session, accessToken: answer.body.access_token, expiresIn: answer.body.expires_in });
     }

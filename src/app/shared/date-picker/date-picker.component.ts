@@ -14,7 +14,7 @@ import { IconComponent } from '../icon/icon.component';
 export const toDateKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function fromDateKey(key: string | null | undefined): Date | null {
+function fromDateKey(key: string | null | undefined): Date | null {
   const match = key ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
   return match ? new Date(+match[1], +match[2] - 1, +match[3]) : null;
 }
@@ -104,7 +104,6 @@ export class DatePickerComponent {
   cells: DayCell[] = [];
 
   constructor(private cdr: ChangeDetectorRef) {}
-
 
   get displayValue(): string {
     const date = fromDateKey(this.value);

@@ -3,9 +3,8 @@ import moment from 'moment';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import { Event } from '../../../interfaces/event.interface';
+import { isAllDay } from '../../../features/all-day';
 import { dateQuery, searchEvents } from '../../../features/search';
-
-const isAllDay = (e: Event) => e.startMoment.format('HH:mm') === '00:00' && e.endMoment.format('HH:mm') === '00:00';
 
 function when(e: Event, withYear: boolean): string {
   const day = withYear ? 'ddd D MMM YYYY' : 'ddd D MMM';

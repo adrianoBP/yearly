@@ -1,5 +1,5 @@
 // shortcut: hand-picked common airlines and airports; swap for the OpenFlights/OurAirports datasets if users hit gaps
-export const AIRLINES: Record<string, string> = {
+const AIRLINES: Record<string, string> = {
   A3: 'Aegean Airlines', AA: 'American Airlines', AC: 'Air Canada', AF: 'Air France', AI: 'Air India',
   AM: 'Aeroméxico', AR: 'Aerolíneas Argentinas', AS: 'Alaska Airlines', AV: 'Avianca', AY: 'Finnair',
   AZ: 'ITA Airways', B6: 'JetBlue', BA: 'British Airways', BT: 'airBaltic', BY: 'TUI Airways',
@@ -17,7 +17,7 @@ export const AIRLINES: Record<string, string> = {
   X3: 'TUI fly', '6E': 'IndiGo',
 };
 
-export const AIRPORTS: Record<string, string> = {
+const AIRPORTS: Record<string, string> = {
   ABZ: 'Aberdeen', ACE: 'Lanzarote', AGP: 'Málaga', ALC: 'Alicante', AMS: 'Amsterdam Schiphol',
   ARN: 'Stockholm Arlanda', ATH: 'Athens', ATL: 'Atlanta', AUH: 'Abu Dhabi', AYT: 'Antalya',
   BCN: 'Barcelona', BER: 'Berlin Brandenburg', BFS: 'Belfast International', BGY: 'Milan Bergamo',

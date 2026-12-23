@@ -14,7 +14,7 @@ import { WindowContainerComponent } from '../../windows/window-container/window-
 import { WindowsService } from '../../windows/windows.service';
 import { EventsListParameters } from '../../windows/events-list/events-list.component';
 import { EditEventParameters } from '../../windows/event-edit/event-edit.component';
-import { UtilService } from '../../services/util.service';
+import { UtilService, canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { AuthService } from '../../services/api/auth.service';
 import { UserService } from '../../services/api/user.service';
 import { bucketEventsByDay, dayKey } from './events-by-day';
@@ -28,8 +28,8 @@ import { StatisticsService } from '../../services/statistics.service';
 import { YearReviewParameters } from '../../windows/year-review/year-review.component';
 import { SearchCommand, SearchComponent } from './search/search.component';
 import { CountdownsService } from '../../services/countdowns.service';
+import { isAllDay } from '../../features/all-day';
 import { Pin, countdown } from '../../features/countdowns';
-import { canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { NotificationsService } from '../../services/notifications.service';
 import { WeatherService } from '../../services/weather.service';
 
@@ -217,8 +217,7 @@ export class HomeComponent {
 
   previewTime(event: Event): string {
     const time = (m: moment.Moment) => m.format('HH:mm');
-    const allDay = time(event.startMoment) === '00:00' && time(event.endMoment) === '00:00';
-    if (allDay || (!event.isFirstDay && !event.isLastDay)) return 'All day';
+    if (isAllDay(event) || (!event.isFirstDay && !event.isLastDay)) return 'All day';
     if (event.isFirstDay && event.isLastDay) return `${time(event.startMoment)} – ${time(event.endMoment)}`;
     return event.isFirstDay ? `From ${time(event.startMoment)}` : `Until ${time(event.endMoment)}`;
   }

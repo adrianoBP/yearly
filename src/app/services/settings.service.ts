@@ -16,7 +16,6 @@ export interface Settings {
   calendars: CalendarSettings[];
   showDisabledCalendars?: boolean;
   closeAllWindows?: boolean;
-  darkMode?: boolean;
   /** Hides the sponsor links in the More menu and Settings; missing means shown */
   hideSponsors?: boolean;
   /** Feature id → switched on; a missing entry means on */
@@ -37,8 +36,6 @@ export function homeCountry(settings: Settings): string {
 
 @Injectable()
 export class SettingsService {
-  constructor() {}
-
   private settings: Settings = {
     calendars: [],
   };
@@ -51,14 +48,7 @@ export class SettingsService {
     const storedSettings = localStorage.getItem('settings');
     if (storedSettings) {
       this.settings = JSON.parse(storedSettings);
-      if (!this.settings.calendars) this.settings.calendars = [];
-
-      if (!this.settings.hasOwnProperty('showDisabledCalendars'))
-        this.settings.showDisabledCalendars = false;
-
-      if (!this.settings.hasOwnProperty('closeAllWindows')) this.settings.closeAllWindows = false;
-
-      if (!this.settings.hasOwnProperty('darkMode')) this.settings.darkMode = false;
+      this.settings.calendars ??= [];
     }
     return this.settings;
   }

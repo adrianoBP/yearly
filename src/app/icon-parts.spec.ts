@@ -12,7 +12,6 @@ const parts: [string, lucide.IconNode, string[]][] = [
   ['i-grow: axis, then bars', lucide.ChartColumn, ['axis', 'M18 17V9', 'M13 17V5', 'M8 17v-3']],
   ['i-press: keys, space bar, frame last', lucide.Keyboard, ['M10 8h.01', 'M12 12h.01', 'M14 8h.01', 'M16 12h.01', 'M18 8h.01', 'M6 8h.01', 'M7 16h10', 'M8 12h.01', 'rect']],
   ['i-dots: middle, right, left', lucide.Ellipsis, ['circle 12', 'circle 19', 'circle 5']],
-  ['i-chat: front bubble, back bubble', lucide.MessagesSquare, ['front', 'back']],
   ['i-plus: plus strokes 1st and 3rd', lucide.CalendarPlus, ['M16 18h6', 'M16 2v3', 'M19 15v6', 'frame', 'M3 9h18', 'M8 2v3']],
   ['i-swing: three fronds, trunk last', lucide.TreePalm, ['frond', 'frond', 'frond', 'trunk']],
   ['i-drop: pin, map, pin dot', lucide.MapPinned, ['pin', 'map', 'circle 12']],

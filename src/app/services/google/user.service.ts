@@ -9,7 +9,7 @@ export class GoogleUserService {
   private baseUrl = 'https://www.googleapis.com/oauth2/v2';
 
   async getUserInfo(): Promise<User> {
-    const url = `${this.baseUrl}/userinfo `;
+    const url = `${this.baseUrl}/userinfo`;
     const response = await this.googleAuthService.makeRequest<User>(url, 'get');
     localStorage.setItem(GoogleAuthService.LOGIN_HINT_KEY, response.email);
     return response;

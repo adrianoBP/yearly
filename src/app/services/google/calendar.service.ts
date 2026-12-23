@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { GoogleAuthService } from './auth.service';
 import moment from 'moment';
+import { isAllDay } from '../../features/all-day';
 import { Event } from '../../interfaces/event.interface';
 
 export interface GenericGoogleItemsResponse<T> {
@@ -8,20 +9,11 @@ export interface GenericGoogleItemsResponse<T> {
   nextPageToken?: string;
 }
 
-export interface GoogleCalendarSetting {
-  etag: string;
-  id: string;
-  kind: string;
-  value: string;
-}
-
 export interface GoogleCalendar {
   id: string;
   summary: string;
   summaryOverride?: string;
-  timezone: string;
   backgroundColor: string;
-  foregroundColor: string;
   accessRole: 'freeBusyReader' | 'owner' | 'reader' | 'writer';
   selected?: boolean;
   primary?: boolean;
@@ -61,7 +53,6 @@ export interface GoogleCalendarEventPerson {
 export interface GoogleCalendarEventDate {
   date: string;
   dateTime: string;
-  timeZone: string;
 }
 
 export interface GoogleCalendarListResponse {
@@ -74,7 +65,6 @@ export interface GoogleCalendarColorsResponse {
 
 export interface GoogleCalendarColor {
   background: string;
-  foreground: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -93,13 +83,6 @@ export class GoogleCalendarService {
     const saved = await globalThis.caches?.match(url, { ignoreVary: true });
     if (!saved?.ok) throw `Not cached: ${url}`;
     return saved.json();
-  }
-
-  async getSettings() {
-    const url = `${this.baseUrl}/users/me/settings`;
-    const response = await this.googleAuthService.makeRequest<
-      GenericGoogleItemsResponse<GoogleCalendarSetting>
-    >(url, 'get');
   }
 
   /** Google's event colour palette: colorId -> background colour */
@@ -187,12 +170,6 @@ export class GoogleCalendarService {
     });
   }
 
-  async updateEvents(events: Event[]): Promise<void> {
-    for (const event of events) {
-      await this.updateEvent(event);
-    }
-  }
-
   async moveEvent(event: Event, originalCalendarId: string): Promise<GoogleCalendarEvent> {
     const url = `${this.baseUrl}/calendars/${encodeURIComponent(originalCalendarId)}/events/${event.id}/move`;
     return await this.googleAuthService.makeRequest<GoogleCalendarEvent>(url, 'post', {
@@ -200,21 +177,11 @@ export class GoogleCalendarService {
     });
   }
 
-  async moveEvents(events: Event[], originalCalendarId: string): Promise<void> {
-    for (const event of events) {
-      await this.moveEvent(event, originalCalendarId);
-    }
-  }
-
   #getEventTime(event: Event): {
     start: { date: string } | { dateTime: string };
     end: { date: string } | { dateTime: string };
   } {
-    const isFullDay =
-      event.startMoment.hours() === 0 &&
-      event.startMoment.minutes() === 0 &&
-      event.endMoment.hours() === 0 &&
-      event.endMoment.minutes() === 0;
+    const isFullDay = isAllDay(event);
 
     const startDateTime = isFullDay
       ? { date: event.startMoment.format('YYYY-MM-DD'), dateTime: null }

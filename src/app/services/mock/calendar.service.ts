@@ -4,12 +4,6 @@ import { Event } from '../../interfaces/event.interface';
 
 @Injectable({ providedIn: 'root' })
 export class MockCalendarService {
-  isLoggedIn?: boolean;
-
-  constructor() {}
-
-  async getSettings() {}
-
   // Google's standard event palette
   async getEventColours(): Promise<Record<string, string>> {
     return {
@@ -22,7 +16,7 @@ export class MockCalendarService {
   // A sample year for trying the app without Google, also used for the README screenshots (docs/screenshots/take.mjs)
   async getCalendars(): Promise<GoogleCalendar[]> {
     const cal = (id: string, summary: string, backgroundColor: string, accessRole: string, primary = false) =>
-      ({ kind: 'calendar#calendarListEntry', id, summary, backgroundColor, foregroundColor: '#000', accessRole, primary, selected: true }) as unknown as GoogleCalendar;
+      ({ kind: 'calendar#calendarListEntry', id, summary, backgroundColor, accessRole, primary, selected: true }) as unknown as GoogleCalendar;
     return [
       cal('alex@example.com', 'Personal', '#7986cb', 'owner', true),
       cal('work@example.com', 'Work', '#33b679', 'owner'),
@@ -123,21 +117,9 @@ export class MockCalendarService {
     } as unknown as GoogleCalendarEvent; // Google sends either date or dateTime
   }
 
-  async deleteEvent(event: Event): Promise<void> {
-    return;
-  }
+  async deleteEvents(): Promise<void> {}
 
-  async deleteEvents(events: Event[]): Promise<void> {
-    for (const event of events) {
-      await this.deleteEvent(event);
-    }
-  }
+  async updateEvent(): Promise<void> {}
 
-  async updateEvent(event: Event): Promise<void> {}
-
-  async updateEvents(events: Event[]): Promise<void> {}
-
-  async moveEvent(event: Event, originalCalendarId: string): Promise<void> {}
-
-  async moveEvents(events: Event[], originalCalendarId: string): Promise<void> {}
+  async moveEvent(): Promise<void> {}
 }

@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, SimpleChange
 import * as lucide from 'lucide';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import moment from 'moment';
+import { isAllDay } from '../../../features/all-day';
 import { NearbyEvent, leaveBy } from '../../../features/crowd';
 import { FlightInfo, findFlight } from '../../../features/flight';
 import { FlightStatus } from '../../../features/flight-status';
@@ -142,7 +143,7 @@ export class EventExtrasComponent implements OnChanges, OnDestroy {
   }
 
   private get timed() {
-    return !(moment(this.start).format('HH:mm') === '00:00' && moment(this.end).format('HH:mm') === '00:00');
+    return !isAllDay({ startMoment: moment(this.start), endMoment: moment(this.end) });
   }
 
   private async loadWeather(id: number) {

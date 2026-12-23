@@ -48,7 +48,6 @@ one, and a missing key only turns off the features that need it.
   then drag).
 - **Type it:** describe an event in words, such as "dinner Friday 8pm at Rosie's", and the form fills itself in.
   This runs on your device, without AI.
-- **Undo** in the header (or Ctrl+Z) takes back the last change.
 
 ### The day view
 
@@ -58,7 +57,7 @@ after.
 
 - **Make an event:** click free time for an hour-long event, or drag over the time you want, then type its name.
 - **Change one:** drag it to another time, or drag its edge to make it longer or shorter. Click it to open all its
-  details. Changes save in the background, with Undo.
+  details. Changes save in the background, and **Undo** (or Ctrl+Z) takes back the last one.
 - 📍 opens [Where to be](#where-to-be) for the day, and 📌 pins the day as a [countdown](#countdowns).
 
 ![The day view, with two Google Tasks](docs/screenshots/day.png)
@@ -212,7 +211,7 @@ The full privacy policy is in the app at `/privacy-policy`.
 
 ## Set up your own copy
 
-You need a Google account, a Firebase project and Node.js 18 or newer.
+You need a Google account, a Firebase project and Node.js 22 (22.22.3 or newer) or 24 (24.15 or newer).
 
 1. **Google Cloud project** (the one Firebase creates is fine):
    1. Enable the **Google Calendar API**, the **Google Tasks API** and the **Google Drive API**.
@@ -365,7 +364,7 @@ For the server, see [server/README.md](server/README.md).
 ## The Yearly server (optional)
 
 Notifications and football-data.org need a small server: one Node file with no dependencies, which runs on your own
-VPS behind Apache. It keeps nothing but upcoming alerts and its own notification keys.
+VPS behind Apache. What it keeps: [server/README.md](server/README.md#what-it-keeps).
 
 The server always lives at `api.` followed by the app's own domain: for an app at `https://yearly.your-domain.com`,
 it's `https://api.yearly.your-domain.com`. The app stays on Firebase, and only the new name points at the VPS (Firebase

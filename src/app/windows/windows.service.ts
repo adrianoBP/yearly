@@ -94,12 +94,6 @@ export class WindowsService {
     withViewTransition(this.appRef, () => this.pop(true, closingParameters), this.closeTransition);
   }
 
-  closeAllWindows(): void {
-    withViewTransition(this.appRef, () => {
-      while (this.anyWindowOpen()) this.pop(true);
-    }, this.closeTransition);
-  }
-
   back(): void {
     withViewTransition(this.appRef, () => this.pop(false), this.closeTransition);
   }

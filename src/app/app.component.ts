@@ -1,5 +1,4 @@
 import { Component, HostListener, inject, signal } from '@angular/core';
-
 import { RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
@@ -10,13 +9,11 @@ import { WindowsService } from './windows/windows.service';
 
 @Component({
   selector: 'app-root',
-  standalone: true,
   imports: [RouterOutlet],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
 export class AppComponent {
-  title = 'yearly';
   auth = inject(AuthService);
   server = inject(ServerService);
   retrying = signal(false);

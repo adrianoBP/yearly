@@ -76,16 +76,14 @@ export interface Feature {
   optionalKeys?: ProviderId[][];
   /** What's missing in the basic form */
   basic?: string;
-  /** false until the feature is built */
-  available: boolean;
 }
 
 export const FEATURES: Feature[] = [
-  { id: 'text-events', name: 'Create events from text', description: `Type "dinner Friday 8pm at Rosie's" to fill in a new event.`, keys: [], available: true },
-  { id: 'search', name: 'Quick search', description: 'Press Ctrl+K or / to find events, jump to a date or open a tool.', keys: [], available: true },
-  { id: 'countdowns', name: 'Countdowns', description: 'Pin an event to see the days left at the top of the calendar.', keys: [], available: true },
-  { id: 'drag-events', name: 'Drag on the calendar', description: 'While adding an event, drag across days with a mouse to pick its dates.', keys: [], available: true },
-  { id: 'app-badge', name: 'Today badge', description: `Shows how many of today's events (not tasks) are left on the installed app's icon: computers with Chrome or Edge, and iPhone or iPad once notifications are on. Not on Android.`, keys: [], available: true },
+  { id: 'text-events', name: 'Create events from text', description: `Type "dinner Friday 8pm at Rosie's" to fill in a new event.`, keys: [] },
+  { id: 'search', name: 'Quick search', description: 'Press Ctrl+K or / to find events, jump to a date or open a tool.', keys: [] },
+  { id: 'countdowns', name: 'Countdowns', description: 'Pin an event to see the days left at the top of the calendar.', keys: [] },
+  { id: 'drag-events', name: 'Drag on the calendar', description: 'While adding an event, drag across days with a mouse to pick its dates.', keys: [] },
+  { id: 'app-badge', name: 'Today badge', description: `Shows how many of today's events (not tasks) are left on the installed app's icon: computers with Chrome or Edge, and iPhone or iPad once notifications are on. Not on Android.`, keys: [] },
   {
     id: 'flights',
     name: 'Flight details',
@@ -93,18 +91,16 @@ export const FEATURES: Feature[] = [
     keys: [],
     optionalKeys: [['aviationstack']],
     basic: 'Live gate, delay and status need a free Aviationstack key.',
-    available: true,
   },
-  { id: 'weather', name: 'Weather warnings', description: 'Forecast warnings for events with a location.', keys: [], available: true },
-  { id: 'leave-planner', name: 'Leave planner', description: 'Bank holidays and the best days to take off.', keys: [], available: true },
-  { id: 'year-review', name: 'Year in review', description: 'Charts of your year: busy days, months, places and more.', keys: [], available: true },
-  { id: 'route-map', name: 'Where to be', description: 'A map of where your events are on the days you pick.', keys: [], available: true },
+  { id: 'weather', name: 'Weather warnings', description: 'Forecast warnings for events with a location.', keys: [] },
+  { id: 'leave-planner', name: 'Leave planner', description: 'Bank holidays and the best days to take off.', keys: [] },
+  { id: 'year-review', name: 'Year in review', description: 'Charts of your year: busy days, months, places and more.', keys: [] },
+  { id: 'route-map', name: 'Where to be', description: 'A map of where your events are on the days you pick.', keys: [] },
   {
     id: 'travel-buffers',
     name: 'Travel buffers',
     description: `Warns when there isn't enough time to get from one event to the next.`,
     keys: [['tomtom']],
-    available: true,
   },
   {
     id: 'crowd-alerts',
@@ -113,11 +109,10 @@ export const FEATURES: Feature[] = [
     keys: [['ticketmaster', 'footballdata']],
     optionalKeys: [['tomtom']],
     basic: 'Travel time from home needs a free TomTom key and your home address.',
-    available: true,
   },
 ];
 
-export type FeatureStatus = 'soon' | 'off' | 'ready' | 'basic' | 'needs-key';
+export type FeatureStatus = 'off' | 'ready' | 'basic' | 'needs-key';
 
 /** Required key groups that still have no usable key */
 export function missingKeys(feature: Feature, hasKey: (id: ProviderId) => boolean): ProviderId[][] {
@@ -125,7 +120,6 @@ export function missingKeys(feature: Feature, hasKey: (id: ProviderId) => boolea
 }
 
 export function featureStatus(feature: Feature, enabled: boolean, hasKey: (id: ProviderId) => boolean): FeatureStatus {
-  if (!feature.available) return 'soon';
   // A missing key outranks "off": the switch is locked, so the badge must say why
   if (missingKeys(feature, hasKey).length > 0) return 'needs-key';
   if (!enabled) return 'off';
@@ -135,7 +129,7 @@ export function featureStatus(feature: Feature, enabled: boolean, hasKey: (id: P
 
 /** Only features that can actually run may be switched on */
 export function canToggle(status: FeatureStatus) {
-  return status !== 'soon' && status !== 'needs-key';
+  return status !== 'needs-key';
 }
 
 // shortcut: periods are counted in UTC, but providers reset on their own clock; use provider-reported usage when available

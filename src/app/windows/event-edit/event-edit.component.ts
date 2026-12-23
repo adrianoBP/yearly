@@ -1,5 +1,3 @@
-
-import { mapsUrl } from '../../features/itinerary';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
@@ -9,24 +7,21 @@ import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import { CalendarService } from '../../services/api/calendar.service';
 import { GoogleCalendar } from '../../services/google/calendar.service';
 import { SettingsService } from '../../services/settings.service';
-import { UserService } from '../../services/api/user.service';
-import { UtilService, isWritableCalendar, popupMinutes } from '../../services/util.service';
+import { isWritableCalendar, popupMinutes } from '../../services/util.service';
 import { WindowParameters, WindowsService } from '../windows.service';
 import { DatePickerComponent } from '../../shared/date-picker/date-picker.component';
 import { TimePickerComponent } from '../../shared/time-picker/time-picker.component';
 import { EventExtrasComponent } from './event-extras/event-extras.component';
 import { FeaturesService } from '../../services/features.service';
 import { CountdownsService } from '../../services/countdowns.service';
-import { parseEventText } from '../../features/text-event';
+import { isAllDay } from '../../features/all-day';
 import { descriptionHtml } from '../../features/description';
+import { mapsUrl } from '../../features/itinerary';
+import { parseEventText } from '../../features/text-event';
 
 export interface EditEventParameters extends WindowParameters {
   isNewEvent: boolean;
   event: EventDisplayDetails;
-
-  // Options for new events
-  startDate?: Date;
-  endDate?: Date;
   /** Opened from "Type it": start in the plain-text box */
   focusQuickAdd?: boolean;
   /** The other events of that day, for travel times between them */
@@ -42,12 +37,9 @@ export interface EditEventParameters extends WindowParameters {
   styleUrl: './event-edit.component.css',
 })
 export class EventEditComponent {
-  // Font awesome icons
   closeIcon = lucide.X;
   bellIcon = lucide.Bell;
   plusIcon = lucide.Plus;
-  /** The add-notification choices are showing */
-  choosingReminder = false;
   clockIcon = lucide.Clock;
   calendarIcon = lucide.Calendar;
   lockIcon = lucide.Lock;
@@ -57,6 +49,7 @@ export class EventEditComponent {
   externalIcon = lucide.ExternalLink;
   pinIcon = lucide.Pin;
   trashIcon = lucide.Trash2;
+  mapsUrl = mapsUrl;
 
   parameters: EditEventParameters;
   /** Redraws after the awaits below: OnPush only notices this view's own events */
@@ -77,11 +70,9 @@ export class EventEditComponent {
   selectedCalendar: GoogleCalendar | null = null;
 
   constructor(
-    public utilService: UtilService,
     public calendarService: CalendarService,
     public windowsService: WindowsService,
     private settingsService: SettingsService,
-    private userService: UserService,
     public features: FeaturesService,
     public countdowns: CountdownsService
   ) {
@@ -92,10 +83,7 @@ export class EventEditComponent {
 
   async ngOnInit() {
     const { startMoment, endMoment } = this.parameters.event;
-    this.isAllDay =
-      startMoment.format('HH:mm') === '00:00' &&
-      endMoment.format('HH:mm') === '00:00' &&
-      endMoment.isAfter(startMoment);
+    this.isAllDay = isAllDay(this.parameters.event) && endMoment.isAfter(startMoment);
 
     this.eventStartDate = startMoment.format('YYYY-MM-DD');
     // Google all-day events end at midnight after the last day; show the last day instead
@@ -230,6 +218,9 @@ export class EventEditComponent {
 
   // ---- Notifications (Google's popup reminders) ----
 
+  /** The add-notification choices are showing */
+  choosingReminder = false;
+
   /** The event's own, or for an untouched new event its calendar's defaults */
   get reminders(): number[] {
     return this.parameters.event.reminders ?? popupMinutes(this.selectedCalendar?.defaultReminders);
@@ -297,7 +288,7 @@ export class EventEditComponent {
 
     try {
       if (this.parameters.isNewEvent) {
-        event = { ...(await this.createEvent(event)) };
+        event = { ...(await this.createEvent()) };
       } else {
         await this.updateEvent();
       }
@@ -314,13 +305,13 @@ export class EventEditComponent {
     this.windowsService.closeWindow(event);
   }
 
-  async createEvent(event: EventDisplayDetails): Promise<EventDisplayDetails> {
-    event = (await this.calendarService.createEvent(this.parameters.event)) as EventDisplayDetails;
+  private async createEvent(): Promise<EventDisplayDetails> {
+    const event = (await this.calendarService.createEvent(this.parameters.event)) as EventDisplayDetails;
     event.colour = this.selectedCalendar?.backgroundColor || event.colour;
     return event;
   }
 
-  async updateEvent() {
+  private async updateEvent() {
     // Update the event using the original calendar ID
     await this.calendarService.updateEvent({
       ...this.parameters.event,
@@ -334,11 +325,6 @@ export class EventEditComponent {
   }
 
   /** Who organised the event, when it was someone else (group calendars only have an id) */
-  /** Google Maps' universal link: the Maps app on phones, the website elsewhere */
-  mapsUrl(location: string): string {
-    return mapsUrl(location);
-  }
-
   get organiser(): string | null {
     const organizer = this.parameters.event.organizer;
     if (!organizer?.email || organizer.self || organizer.email.endsWith('calendar.google.com')) return null;

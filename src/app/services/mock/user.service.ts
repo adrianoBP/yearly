@@ -3,8 +3,6 @@ import { User } from '../api/user.service';
 
 @Injectable({ providedIn: 'root' })
 export class MockUserService {
-  constructor() {}
-
   async getUserInfo(): Promise<User> {
     return {
       email: 'alex@example.com',

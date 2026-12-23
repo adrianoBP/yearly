@@ -2,6 +2,7 @@ import moment from 'moment';
 import { NearbyEvent } from './crowd';
 import { Verdict } from './travel';
 import { Event } from '../interfaces/event.interface';
+import { isAllDay } from './all-day';
 
 /** A notification for the Yearly server to send at `at` (ms) */
 export interface Alert {
@@ -105,7 +106,7 @@ export function reminderAlerts(events: Event[], now = new Date()): Alert[] {
   const until = moment(now).add(REMINDER_DAYS, 'days').valueOf();
   const alerts = new Map<string, Alert>();
   for (const event of events) {
-    const allDay = event.startMoment.format('HH:mm') === '00:00' && event.endMoment.format('HH:mm') === '00:00';
+    const allDay = isAllDay(event);
     for (const minutes of event.reminders ?? []) {
       const at = event.startMoment.valueOf() - minutes * 60_000;
       if (at <= now.getTime() || at > until) continue;

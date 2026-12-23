@@ -9,7 +9,7 @@ export interface User {
 
 @Injectable()
 export class UserService {
-  constructor(private injector: Injector, private utilService: UtilService) {
+  constructor(private injector: Injector, utilService: UtilService) {
     this.userService = utilService.mockData
       ? this.injector.get(MockUserService)
       : this.injector.get(GoogleUserService);

@@ -349,7 +349,7 @@
   transform-origin: top;
 }
 
-/* Fades while Google saves it (a transition: swapping the animation would replay the entrance) */
+/* Being drawn, before it has a title */
 .block.ghost {
   border: 1.5px dashed var(--c);
   /* Its full length while drawn, so the end sits on the hour line it snaps to (at rest, 2px short to part it from the next) */
@@ -483,7 +483,6 @@
   opacity: 0.7;
 }
 
-/* Pin and delete float over the selected event's top right corner */
 /* -- Now: a thin, faint line over the events (names still read through it), a dot in the gutter -- */
 .now {
   position: absolute;
@@ -492,7 +491,7 @@
   top: calc((var(--s) - var(--r0)) * 100% / var(--rl));
   height: 0;
   border-top: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
-  /* Over the events, under their toolbar and the tasks */
+  /* Over the events, under the tasks */
   z-index: 5;
   pointer-events: none;
   transition: top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -659,4 +658,3 @@
 .menu button:is(:hover, :focus-visible) {
   padding-left: 0.75rem;
 }
-

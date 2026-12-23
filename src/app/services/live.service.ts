@@ -3,15 +3,13 @@ import moment from 'moment';
 import { CROWD_RADIUS_KM, FootballResponse, NearbyEvent, TicketmasterResponse, footballCandidates, ticketmasterNearby } from '../features/crowd';
 import { AviationstackResponse, FlightStatus, parseAviationstack } from '../features/flight-status';
 import { TomTomRoute, distanceKm, geohash, routeSummary, routeTtlMs } from '../features/travel';
-import { CalendarInfo } from '../features/year-review';
-import { Event } from '../interfaces/event.interface';
 import { IntegrationsService } from './integrations.service';
 import { WeatherService } from './weather.service';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 
-/** The phase 4 features: each call uses the user's own free key and the shared cache and usage counter */
+/** Flight status, driving times and crowds: each call uses the user's own free key and the shared cache and usage counter */
 @Injectable()
 export class LiveService {
   constructor(

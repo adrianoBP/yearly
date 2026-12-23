@@ -1,4 +1,5 @@
 import { Event } from '../interfaces/event.interface';
+import { isAllDay } from './all-day';
 
 export interface Point {
   lat: number;
@@ -41,14 +42,10 @@ export function geohash(lat: number, lon: number, precision = 7): string {
   return hash;
 }
 
-function isTimed(e: Event) {
-  return !(e.startMoment.format('HH:mm') === '00:00' && e.endMoment.format('HH:mm') === '00:00');
-}
-
 /** The timed events with a place right before and after this one on the same day */
 export function neighbours(event: Pick<Event, 'id' | 'startMoment' | 'endMoment'>, others: Event[]) {
   const sameDay = others.filter(
-    (e) => e.id !== event.id && isTimed(e) && !!e.location?.trim() && e.startMoment.isSame(event.startMoment, 'day')
+    (e) => e.id !== event.id && !isAllDay(e) && !!e.location?.trim() && e.startMoment.isSame(event.startMoment, 'day')
   );
   const before = sameDay
     .filter((e) => !e.endMoment.isAfter(event.startMoment))

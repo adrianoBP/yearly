@@ -13,7 +13,6 @@ const feature = (keys: ProviderId[][], extra: Partial<Feature> = {}): Feature =>
   name: 'F',
   description: '',
   keys,
-  available: true,
   ...extra,
 });
 
@@ -28,7 +27,7 @@ describe('featureStatus', () => {
     expect(featureStatus(feature([['ticketmaster', 'footballdata']]), true, has('footballdata'))).toBe('ready');
   });
 
-  it('runs in basic form without optional keys, and reports off and coming soon first', () => {
+  it('runs in basic form without optional keys, and reports off first', () => {
     const flights = feature([], { optionalKeys: [['aviationstack']], basic: 'basic' });
     expect(featureStatus(flights, true, has())).toBe('basic');
     expect(featureStatus(flights, true, has('aviationstack'))).toBe('ready');
@@ -36,7 +35,6 @@ describe('featureStatus', () => {
     expect(featureStatus(crowd, true, has('tomtom'))).toBe('needs-key');
     expect(featureStatus(crowd, true, has('ticketmaster'))).toBe('basic');
     expect(featureStatus(flights, false, has('aviationstack'))).toBe('off');
-    expect(featureStatus({ ...flights, available: false }, true, has('aviationstack'))).toBe('soon');
     expect(featureStatus(feature([]), true, has())).toBe('ready');
   });
 
@@ -44,7 +42,6 @@ describe('featureStatus', () => {
     const ask = feature([['tomtom']]);
     expect(featureStatus(ask, false, has())).toBe('needs-key');
     expect(canToggle('needs-key')).toBe(false);
-    expect(canToggle('soon')).toBe(false);
     expect(featureStatus(ask, false, has('tomtom'))).toBe('off');
     expect(canToggle('off')).toBe(true);
     expect(canToggle('basic')).toBe(true);
@@ -133,14 +130,6 @@ describe('IntegrationsService', () => {
     expect(service.usage('aviationstack').count).toBe(2);
   });
 
-  it('treats a per-minute 429 as a wait, not a used-up day', async () => {
-    const request = service.request('tomtom', '/ask');
-    const body = { error: { details: [{ violations: [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier' }] }, { retryDelay: '37s' }] } };
-    http.expectOne('/ask').flush(body, { status: 429, statusText: 'Too Many Requests' });
-    await expect(request).rejects.toEqual('Too many requests this minute. Try again in 37 seconds.');
-    expect(service.usage('tomtom').limitReached).toBe(false);
-  });
-
   it('lets a test through after the limit and clears it on success', async () => {
     service.setKey('tomtom', 'k1');
     const limited = service.request('tomtom', '/route');
@@ -183,20 +172,13 @@ describe('IntegrationsService', () => {
     expect(await viaServer).toEqual({ matches: [] });
   });
 
-  it('retries blocked fallback services through the pass-through, and POSTs bodies', async () => {
+  it('retries blocked fallback services through the pass-through', async () => {
     serverUrl = 'https://proxy.example';
     const tm = service.request('ticketmaster', 'https://app.ticketmaster.com/discovery/v2/events.json?apikey=k');
     http.expectOne('https://app.ticketmaster.com/discovery/v2/events.json?apikey=k').error(new ProgressEvent('error'), { status: 0 });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('https://proxy.example/app.ticketmaster.com/discovery/v2/events.json?apikey=k').flush({ ok: true });
     expect(await tm).toEqual({ ok: true });
-
-    const post = service.request('tomtom', '/generate', { body: { q: 1 } });
-    const req = http.expectOne('/generate');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ q: 1 });
-    req.flush({});
-    await post;
   });
 });
 

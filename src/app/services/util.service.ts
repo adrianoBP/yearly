@@ -1,50 +1,26 @@
 import { Inject, Injectable, signal } from '@angular/core';
 import moment from 'moment';
-import { GoogleCalendar } from './google/calendar.service';
-import { GoogleCalendarEvent, GoogleReminder } from './google/calendar.service';
+import { GoogleCalendar, GoogleCalendarEvent, GoogleReminder } from './google/calendar.service';
 import { Event } from '../interfaces/event.interface';
 
 @Injectable()
 export class UtilService {
-  private _version: string;
-  private _mockData: boolean;
-  private _googleClientId: string;
-  private _googleLoginScopes: string;
-  private _serverUrl: string;
+  /** The Yearly server's address even while it's down; empty when not set up */
+  readonly serverAddress: string;
 
   constructor(
-    @Inject('version') version: string,
-    @Inject('mockData') mockData: boolean,
-    @Inject('googleClientId') googleClientId: string,
-    @Inject('googleLoginScopes') googleLoginScopes: string,
+    @Inject('version') readonly version: string,
+    @Inject('mockData') readonly mockData: boolean,
+    @Inject('googleClientId') readonly googleClientId: string,
+    @Inject('googleLoginScopes') readonly googleLoginScopes: string,
     @Inject('serverUrl') serverUrl: string
   ) {
-    this._serverUrl = serverUrl.replace(/\/$/, '');
+    this.serverAddress = serverUrl.replace(/\/$/, '');
     // The docs' example address left in place would send requests nowhere: treat it as not set up
-    if (/example\.com|your-domain/.test(this._serverUrl)) {
+    if (/example\.com|your-domain/.test(this.serverAddress)) {
       console.warn(`serverUrl is still the example (${serverUrl}): set it to https://api.<your app's domain>`);
-      this._serverUrl = '';
+      this.serverAddress = '';
     }
-    this._version = version;
-    this._mockData = mockData;
-    this._googleClientId = googleClientId;
-    this._googleLoginScopes = googleLoginScopes;
-  }
-
-  get version() {
-    return this._version;
-  }
-
-  get mockData() {
-    return this._mockData;
-  }
-
-  get googleClientId() {
-    return this._googleClientId;
-  }
-
-  get googleLoginScopes() {
-    return this._googleLoginScopes;
   }
 
   /** Set by ServerService */
@@ -52,12 +28,7 @@ export class UtilService {
 
   /** The Yearly server (server/yearly-server.mjs), without a trailing slash; empty when not set up, or while it's down */
   get serverUrl() {
-    return this.serverDown() ? '' : this._serverUrl;
-  }
-
-  /** The Yearly server's address even while it's down; empty when not set up */
-  get serverAddress() {
-    return this._serverUrl;
+    return this.serverDown() ? '' : this.serverAddress;
   }
 
   getFormattedDate(date: Date, format: string = 'ddd, Do MMMM YYYY'): string {

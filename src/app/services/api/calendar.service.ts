@@ -36,10 +36,6 @@ export class CalendarService {
     this.addingEvent.set(value);
   }
 
-  async getSettings() {
-    return this.calendarAPIService.getSettings();
-  }
-
   private eventColours: Promise<Record<string, string>> | null = null;
 
   /** Cached; on failure events fall back to their calendar colour and the next call retries */
@@ -150,10 +146,6 @@ export class CalendarService {
 
   async updateEvent(event: Event): Promise<void> {
     await this.calendarAPIService.updateEvent(event);
-  }
-
-  async updateEvents(events: Event[]): Promise<void> {
-    return this.calendarAPIService.updateEvents(events);
   }
 
   async moveEvent(event: Event, originalCalendarId: string): Promise<GoogleCalendarEvent | void> {

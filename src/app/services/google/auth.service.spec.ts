@@ -9,7 +9,7 @@ const CALENDAR = 'https://www.googleapis.com/auth/calendar.readonly https://www.
 describe('GoogleAuthService sign-in', () => {
   const server = vi.fn();
   const util = new UtilService('1', false, 'id', `${CALENDAR} https://www.googleapis.com/auth/tasks`, 'https://api.example');
-  const create = () => new GoogleAuthService({} as HttpService, util, { query: '', counted: () => {} } as StatisticsService, new ServerService(util));
+  const create = (http = {} as HttpService) => new GoogleAuthService(http, util, { query: '', counted: () => {} } as StatisticsService, new ServerService(util));
   const comeBack = async (scope: string, state = 'mine') => {
     sessionStorage.setItem('googleSignIn', JSON.stringify({ state: 'mine', verifier: 'v' }));
     history.replaceState(null, '', `/?${new URLSearchParams({ state, code: 'c', scope })}`);
@@ -48,6 +48,19 @@ describe('GoogleAuthService sign-in', () => {
     const auth = await comeBack(CALENDAR, 'someone-elses');
     expect(auth.isLoggedIn).toBe(false);
     expect(server).not.toHaveBeenCalled();
+  });
+
+  it('renews a token Google no longer takes and asks once more, unless told not to', async () => {
+    localStorage.setItem('googleSession', 's');
+    localStorage.setItem('googleAccessToken', JSON.stringify({ token: 'old', expiryDate: new Date(Date.now() + 3_600_000) }));
+    const request = vi.fn().mockRejectedValueOnce('Unauthorized').mockResolvedValueOnce('answer').mockRejectedValueOnce('Unauthorized');
+    const auth = create({ request } as unknown as HttpService);
+    expect(await auth.makeRequest('/events', 'post', { summary: 'Lunch' })).toBe('answer');
+    expect(request.mock.calls).toEqual(
+      ['old', 'a'].map((token) => ['post', '/events', { Authorization: `Bearer ${token}` }, { summary: 'Lunch' }])
+    );
+    await expect(auth.makeRequest('/events', 'get', null, false)).rejects.toBe('Unauthorized');
+    expect(request).toHaveBeenCalledTimes(3);
   });
 
   describe('with the server down', () => {

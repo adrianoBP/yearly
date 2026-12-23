@@ -6,13 +6,9 @@ export class MockAuthService {
   signInError = '';
   readonly needsSignIn = signal(false);
 
-  constructor() {}
-
   async completeSignIn(): Promise<void> {}
 
   async signIn(): Promise<void> {}
-
-  loginWithGoogle(): void {}
 
   logOut(): void {}
 }

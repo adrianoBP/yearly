@@ -1,6 +1,5 @@
 import { ChangeDetectorRef, Component, isDevMode, inject } from '@angular/core';
 import { CalendarService } from '../../services/api/calendar.service';
-
 import { GoogleCalendar } from '../../services/google/calendar.service';
 import { Settings, SettingsService } from '../../services/settings.service';
 import { UtilService } from '../../services/util.service';
@@ -26,7 +25,6 @@ import {
 } from '../../services/integrations';
 
 const STATUS_LABELS: Record<Exclude<FeatureStatus, 'needs-key'>, string> = {
-  soon: 'Coming soon',
   off: 'Off',
   ready: 'Ready',
   basic: 'Basic',
@@ -209,10 +207,6 @@ export class SettingsComponent {
       this.calendarsFailed = !this.calendars.length;
     }
     this.cdr.markForCheck();
-  }
-
-  isCalendarAllowed(calendarId: string) {
-    return this.settings.calendars.find((cal) => cal.id === calendarId)?.allowed ?? false;
   }
 
   getCalendarSettings(calendarId: string) {

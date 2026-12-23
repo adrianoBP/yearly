@@ -113,7 +113,6 @@
 }
 
 /* Compact fields; white like the rest so they never read as disabled */
-.group input[type='date'],
 .group select {
   height: 2.1rem;
   padding-left: 0.6rem;
@@ -141,6 +140,9 @@
   position: absolute;
   z-index: 1;
   left: 0.65rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 3px;
   pointer-events: none;
 }
 
@@ -208,12 +210,6 @@
 
 .opt-dot {
   flex-shrink: 0;
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 3px;
-}
-
-.calendar-select .dot {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 3px;

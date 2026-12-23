@@ -493,7 +493,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
 
   // ---- Undo ----
 
-  /** Every change made since the panel opened, for the header's Undo (and Ctrl+Z) */
+  /** Every change made since the panel opened, for the Undo button (and Ctrl+Z) */
   undo = new UndoStack(
     (text) => this.say(text, undefined, true),
     (e, error) => this.failed(e, error)
@@ -608,7 +608,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       this.layout();
       // Back to the title box once a new event is the right length
       if (this.editing === block) this.host.nativeElement.querySelector<HTMLInputElement>('.title-input')?.focus();
-      if (block.start !== start0 || block.end !== end0) this.saveTimes(block, start0, end0);
+      if (block.start !== start0 || block.end !== end0) this.saveTimes(block, start0);
     };
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', up);
@@ -616,7 +616,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     if (lifted) target.addEventListener('touchmove', hold, { passive: false });
   }
 
-  private saveTimes(block: Block, start0: number, end0: number) {
+  private saveTimes(block: Block, start0: number) {
     const { event } = block;
     const before = [event.startMoment, event.endMoment];
     const after = [this.dayStart.add(block.start, 'minutes'), this.dayStart.add(block.end, 'minutes')];
@@ -642,7 +642,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
       return;
     }
     if (block.draft) return this.openDraft(block);
-    this.openDetails(block);
+    this.openEvent(block.event);
   }
 
   blockKey(e: KeyboardEvent, block: Block) {
@@ -650,7 +650,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (block.draft) this.openDraft(block);
-      else this.openDetails(block);
+      else this.openEvent(block.event);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && block.event.canEdit && !block.draft) {
       this.deleteEvent(block.event);
     } else if (e.key === 'Escape' && this.selected) {
@@ -898,11 +898,6 @@ export class EventsListComponent implements OnInit, OnDestroy {
     const { width, height } = menu.getBoundingClientRect();
     menu.style.left = `${Math.min(e.clientX, innerWidth - width - 8)}px`;
     menu.style.top = `${Math.min(e.clientY, innerHeight - height - 8)}px`;
-  }
-
-  /** Drafts never get here: their toolbar shows once they're saved */
-  openDetails(block: Block) {
-    this.openEvent(block.event);
   }
 
   /** A new event in the full editor, with the times drawn and any title typed; saving there creates it, Cancel drops it */

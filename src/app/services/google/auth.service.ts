@@ -263,73 +263,17 @@ export class GoogleAuthService {
     navigator.clearAppBadge?.().catch(() => {});
   }
 
-  async makeRequest<T>(
-    url: string,
-    method: HTTPRequestType,
-    body: any = null,
-    reAuthorise: boolean = true
-  ): Promise<T> {
+  /** Asks Google with the access token; when Google says it's no longer good, gets a new one and asks once more */
+  async makeRequest<T>(url: string, method: HTTPRequestType, body: unknown = null, reAuthorise = true): Promise<T> {
     // Renewed ahead of time rather than after Google's 401; offline the old token goes, and the cached copy answers
     if (this.session && this.expired && navigator.onLine) await this.getAccessTokenAsync().catch(() => {});
-    switch (method) {
-      case 'get':
-        return await this.authWrapper<Promise<T>>(
-          async (): Promise<T> =>
-            await this.httpService.get<T>(url, {
-              Authorization: `Bearer ${this.tokenDetails?.token}`,
-            }),
-          reAuthorise
-        );
-      case 'post':
-        return await this.authWrapper<Promise<T>>(
-          async (): Promise<T> =>
-            await this.httpService.post<T>(
-              url,
-              {
-                Authorization: `Bearer ${this.tokenDetails?.token}`,
-              },
-              body
-            ),
-          reAuthorise
-        );
-      case 'patch':
-        return await this.authWrapper<Promise<T>>(
-          async (): Promise<T> =>
-            await this.httpService.patch<T>(
-              url,
-              {
-                Authorization: `Bearer ${this.tokenDetails?.token}`,
-              },
-              body
-            ),
-          reAuthorise
-        );
-      case 'delete':
-        return await this.authWrapper<Promise<T>>(
-          async (): Promise<T> =>
-            await this.httpService.delete<T>(url, {
-              Authorization: `Bearer ${this.tokenDetails?.token}`,
-            }),
-          reAuthorise
-        );
-      default:
-        throw 'Invalid HTTP request type';
-    }
-  }
-
-  /**
-   * If the API request returns 'Unauthorized', gets a new access token and tries again.
-   */
-  private async authWrapper<T>(callback: () => T, reAuthorise: boolean = true): Promise<T> {
+    const send = () => this.httpService.request<T>(method, url, { Authorization: `Bearer ${this.tokenDetails?.token}` }, body);
     try {
-      return await callback();
+      return await send();
     } catch (error) {
-      console.log(error);
-      if (error === 'Unauthorized' && reAuthorise) {
-        await this.getAccessTokenAsync();
-        return await callback();
-      }
-      throw error;
+      if (error !== 'Unauthorized' || !reAuthorise) throw error;
+      await this.getAccessTokenAsync();
+      return send();
     }
   }
 }

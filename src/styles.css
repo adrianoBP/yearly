@@ -207,8 +207,6 @@ a[target='_blank']:not(.ext-link, .icon-btn)::after {
 /* -- FORM FIELDS -- */
 input[type='text'],
 input[type='password'],
-input[type='date'],
-input[type='time'],
 select {
   height: 2.5rem;
   padding: 0 0.75rem;
@@ -596,8 +594,9 @@ input[type='checkbox'].switch:checked::before {
    Lucide icons are drawn from separate strokes, so on hover an icon moves its parts the way its
    meaning suggests: the trash lid opens, chart bars rise one by one, the log-out arrow leaves
    through the door, the dots hop, palm fronds sway. Mark an icon with one i-* class; unmarked
-   icons in buttons get a small wiggle, and i-still (no rule of its own) keeps an icon still. Part rules live here because IconComponent adds the strokes
-   at runtime, out of reach of encapsulated component styles.
+   icons in buttons get a small wiggle, and i-still (no rule of its own) keeps an icon still.
+   Part rules live here because IconComponent adds the strokes at runtime, out of reach of
+   encapsulated component styles.
    Transform origins and distances inside an icon are in its 24x24 grid: at text size one unit is
    barely half a pixel, so part moves are large in grid units to be seen. */
 svg.lucide {
@@ -622,7 +621,6 @@ svg.lucide {
   & svg.i-grow > :nth-child(n + 2) { transform-origin: 0 17px; animation: icon-grow 0.6s var(--spring) var(--d, 0s) backwards; }
   & svg.i-press > :not(rect) { --dy: 4px; animation: icon-nudge 0.35s ease-in-out var(--d, 0s); }
   & svg.i-dots > * { --dy: -8px; animation: icon-nudge 0.45s ease-in-out var(--d, 0s); }
-  & svg.i-chat > * { --dy: -5px; animation: icon-nudge 0.45s ease-in-out var(--d, 0s); }
   & svg.i-plus > :is(:nth-child(1), :nth-child(3)) { stroke-dasharray: 6; animation: icon-draw 0.3s ease-out var(--d, 0s) backwards; }
   & svg.i-swing > :nth-child(-n + 3) { transform-origin: 12px 9px; animation: icon-swing 0.7s ease-in-out; }
   & svg.i-days > :nth-child(n + 5) { animation: icon-blink 0.5s ease-in-out var(--d, 0s); }
@@ -669,9 +667,6 @@ svg.i-dots > :nth-child(2) { --d: 160ms; }
 
 /* The plus is redrawn across, then down */
 svg.i-plus > :nth-child(3) { --d: 150ms; }
-
-/* The back bubble answers the front one */
-svg.i-chat > :nth-child(2) { --d: 120ms; }
 
 /* Calendar days ticking by in reading order */
 svg.i-days > :nth-child(6) { --d: 50ms; }
@@ -822,4 +817,3 @@ svg.i-days > :nth-child(10) { --d: 250ms; }
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
-

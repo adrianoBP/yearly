@@ -1,5 +1,6 @@
 import moment from 'moment';
 import { Event } from '../interfaces/event.interface';
+import { isAllDay } from './all-day';
 import { findFlight } from './flight';
 
 /** One bar of a chart; hint is the tooltip and table text */
@@ -51,15 +52,13 @@ export function isTrip(event: Pick<Event, 'location' | 'startMoment' | 'endMomen
 
 export function tripNights(event: Pick<Event, 'startMoment' | 'endMoment'>): number {
   // All-day events end at midnight after the last day; that midnight isn't a night away
-  const allDay = event.startMoment.format('HH:mm') === '00:00' && event.endMoment.format('HH:mm') === '00:00';
-  return event.endMoment.clone().startOf('day').diff(event.startMoment.clone().startOf('day'), 'days') - (allDay ? 1 : 0);
+  return event.endMoment.clone().startOf('day').diff(event.startMoment.clone().startOf('day'), 'days') - (isAllDay(event) ? 1 : 0);
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function isAllDay(e: Event) {
-  return e.startMoment.format('HH:mm') === '00:00' && e.endMoment.format('HH:mm') === '00:00' && e.endMoment.isAfter(e.startMoment);
-}
+/** Whole days: an event of no length at midnight isn't one */
+const wholeDays = (e: Event) => isAllDay(e) && e.endMoment.isAfter(e.startMoment);
 
 /** Statistics over the year's events; callers pass only the user's own events, not holidays or shared calendars */
 export function yearStats(events: Event[], year: number, calendars: CalendarInfo[] = []): YearStats {
@@ -71,7 +70,7 @@ export function yearStats(events: Event[], year: number, calendars: CalendarInfo
   // Events per calendar day, counting every day an event covers
   const perDay = new Map<string, Event[]>();
   for (const e of events) {
-    const last = (isAllDay(e) ? e.endMoment.clone().subtract(1, 'day') : e.endMoment.clone().subtract(1, 'ms')).startOf('day');
+    const last = (wholeDays(e) ? e.endMoment.clone().subtract(1, 'day') : e.endMoment.clone().subtract(1, 'ms')).startOf('day');
     for (const d = e.startMoment.clone().startOf('day'); !d.isAfter(last); d.add(1, 'day')) {
       if (d.year() !== year) continue;
       const key = d.format('YYYY-MM-DD');
@@ -95,7 +94,7 @@ export function yearStats(events: Event[], year: number, calendars: CalendarInfo
     return { label: day.format('dd'), value, hint: `${day.format('dddd')}: ${plural(value, 'event')}` };
   });
 
-  const timed = inYear.filter((e) => !isAllDay(e));
+  const timed = inYear.filter((e) => !wholeDays(e));
   const hours = Array.from({ length: 12 }, (_, i) => {
     const value = timed.filter((e) => Math.floor(e.startMoment.hour() / 2) === i).length;
     const from = String(i * 2).padStart(2, '0');
@@ -104,12 +103,12 @@ export function yearStats(events: Event[], year: number, calendars: CalendarInfo
   });
 
   const lengthBuckets: [string, (e: Event) => boolean][] = [
-    ['Under an hour', (e) => !isAllDay(e) && e.endMoment.diff(e.startMoment, 'minutes') < 60],
-    ['1–3 hours', (e) => !isAllDay(e) && e.endMoment.diff(e.startMoment, 'minutes') >= 60 && e.endMoment.diff(e.startMoment, 'minutes') < 180],
-    ['3+ hours', (e) => !isAllDay(e) && e.endMoment.diff(e.startMoment, 'minutes') >= 180],
-    ['1 whole day', (e) => isAllDay(e) && e.endMoment.diff(e.startMoment, 'days') === 1],
-    ['2–6 days', (e) => isAllDay(e) && e.endMoment.diff(e.startMoment, 'days') >= 2 && e.endMoment.diff(e.startMoment, 'days') < 7],
-    ['A week or more', (e) => isAllDay(e) && e.endMoment.diff(e.startMoment, 'days') >= 7],
+    ['Under an hour', (e) => !wholeDays(e) && e.endMoment.diff(e.startMoment, 'minutes') < 60],
+    ['1–3 hours', (e) => !wholeDays(e) && e.endMoment.diff(e.startMoment, 'minutes') >= 60 && e.endMoment.diff(e.startMoment, 'minutes') < 180],
+    ['3+ hours', (e) => !wholeDays(e) && e.endMoment.diff(e.startMoment, 'minutes') >= 180],
+    ['1 whole day', (e) => wholeDays(e) && e.endMoment.diff(e.startMoment, 'days') === 1],
+    ['2–6 days', (e) => wholeDays(e) && e.endMoment.diff(e.startMoment, 'days') >= 2 && e.endMoment.diff(e.startMoment, 'days') < 7],
+    ['A week or more', (e) => wholeDays(e) && e.endMoment.diff(e.startMoment, 'days') >= 7],
   ];
   const lengths = lengthBuckets.map(([label, test]) => {
     const value = inYear.filter(test).length;

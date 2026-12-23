@@ -3,6 +3,7 @@ import { SwPush } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 import moment from 'moment';
 import { ALERT_DAYS, EventFindings, buildAlerts, reminderAlerts } from '../features/alerts';
+import { isAllDay } from '../features/all-day';
 import { leaveBy } from '../features/crowd';
 import { bufferVerdict, neighbours } from '../features/travel';
 import { weatherWarnings } from '../features/weather';
@@ -15,7 +16,7 @@ import { UtilService } from './util.service';
 import { WeatherService } from './weather.service';
 
 /** This device's registration with the Yearly server; its presence means notifications are on */
-export const PUSH_DEVICE_KEY = 'pushDevice';
+const PUSH_DEVICE_KEY = 'pushDevice';
 /** The last list sent, so an unchanged one isn't sent again */
 const PUSH_SENT_KEY = 'pushSent';
 /** Events looked at per update, soonest first */
@@ -34,7 +35,6 @@ interface Device {
 export type PushState = 'no-server' | 'server-down' | 'unsupported' | 'blocked' | 'off' | 'on';
 
 const randomId = () => crypto.randomUUID().replace(/-/g, '');
-const isTimed = (e: Event) => !(e.startMoment.format('HH:mm') === '00:00' && e.endMoment.format('HH:mm') === '00:00');
 
 /** Notifications through the Yearly server: this device's switch, and the alerts it sends there */
 @Injectable()
@@ -146,7 +146,7 @@ export class NotificationsService {
           const day = place && (await this.places.forecast(place, event.startMoment, event.endMoment))?.[0];
           if (day) found.weather = weatherWarnings(day);
         }
-        if (isTimed(event) && this.features.isOn('crowd-alerts')) {
+        if (!isAllDay(event) && this.features.isOn('crowd-alerts')) {
           found.crowds = await this.live.nearby(location, event.title ?? '', start);
           if (home && this.features.status('crowd-alerts') === 'ready') {
             const route = await this.live.route(home, location, event.startMoment.clone().subtract(1, 'hour').toDate());
@@ -154,7 +154,7 @@ export class NotificationsService {
               found.home = { ...route, leaveBy: leaveBy(start, route.minutes, found.crowds.length > 0) };
           }
         }
-        if (isTimed(event) && this.features.isOn('travel-buffers')) {
+        if (!isAllDay(event) && this.features.isOn('travel-buffers')) {
           const { after } = neighbours(event, unique);
           const route = after && (await this.live.route(location, after.location!, event.endMoment.toDate()));
           if (after && route) {

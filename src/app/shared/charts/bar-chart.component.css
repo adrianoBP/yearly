@@ -167,7 +167,6 @@ figcaption {
   animation: tip-in 0.12s ease-out;
 }
 
-
 @keyframes grow-up {
   from {
     transform: scaleY(0);

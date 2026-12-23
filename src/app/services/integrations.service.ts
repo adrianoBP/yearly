@@ -25,8 +25,6 @@ export interface RequestOptions {
   ttlMs?: number;
   /** Sends the request even after the provider reported its limit; a success clears the flag */
   ignoreLimit?: boolean;
-  /** Sends a JSON POST with this body instead of a GET */
-  body?: unknown;
 }
 
 // Kept apart from 'settings' so keys never travel with other settings
@@ -54,7 +52,7 @@ function errorMessage(err: unknown): string {
   if (typeof err === 'string') return err;
   if (!(err instanceof HttpErrorResponse)) return 'Request failed.';
   if (err.status === 0) return 'The browser could not reach this service (blocked or offline).';
-  // The services word their own errors: Google and Aviationstack under error.message, football-data under message
+  // The services word their own errors: Aviationstack under error.message, football-data under message
   const detail = err.error?.error?.message ?? err.error?.message ?? err.error?.fault?.faultstring;
   if (err.status === 401 || err.status === 403) return detail ? `The key was rejected: ${detail}` : 'The key was rejected.';
   return detail ? `${detail} (${err.status})` : `Request failed (${err.status}).`;
@@ -118,7 +116,7 @@ export class IntegrationsService {
     };
   }
 
-  /** GET (or POST with body) through the shared cache and usage counter; falls back to a stale cached copy when it fails */
+  /** GET through the shared cache and usage counter; falls back to a stale cached copy when it fails */
   async request<T>(id: ProviderId, url: string, options: RequestOptions = {}): Promise<T> {
     const cached = this.cached(options.cacheKey);
     if (cached && options.ttlMs != null && this.now().getTime() - cached.at < options.ttlMs) return cached.data as T;
@@ -136,22 +134,15 @@ export class IntegrationsService {
       return data;
     } catch (err) {
       const limited = err instanceof HttpErrorResponse && err.status === 429;
-      // Google names the quota it hit; a per-minute one clears by itself, so it mustn't pause the service all day
-      const body = limited ? JSON.stringify(err.error ?? '') : '';
-      const perMinute = /PerMinute/.test(body) && !/PerDay/.test(body);
-      if (limited && !perMinute) this.updateUsage(id, (entry) => (entry.limitReached = true));
+      if (limited) this.updateUsage(id, (entry) => (entry.limitReached = true));
       if (cached) return cached.data as T;
-      if (perMinute) throw `Too many requests this minute. Try again in ${body.match(/"retryDelay":"(\d+)/)?.[1] ?? 60} seconds.`;
       throw limited ? 'Free limit reached for this period.' : errorMessage(err);
     }
   }
 
   /** Goes straight to the service, or through the Yearly pass-through when the browser can't reach it */
   private async send<T>(id: ProviderId, url: string, options: RequestOptions): Promise<T> {
-    const request = (target: string, headers = options.headers) =>
-      lastValueFrom(
-        options.body === undefined ? this.http.get<T>(target, { headers }) : this.http.post<T>(target, options.body, { headers })
-      );
+    const request = (target: string, headers = options.headers) => lastValueFrom(this.http.get<T>(target, { headers }));
     const viaServer = () => {
       // The server only forwards for signed-in devices, so bots can't use it
       const session = localStorage.getItem(GoogleAuthService.SESSION_KEY);

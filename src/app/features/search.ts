@@ -2,7 +2,7 @@ import * as chrono from 'chrono-node';
 import moment from 'moment';
 import { Event } from '../interfaces/event.interface';
 
-export const SEARCH_LIMIT = 20;
+const SEARCH_LIMIT = 20;
 
 /** Events whose title or place contains every word of the query: upcoming ones first (soonest), then past ones (latest) */
 export function searchEvents(query: string, events: Event[], now = moment()): Event[] {

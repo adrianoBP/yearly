@@ -3,6 +3,7 @@ import type * as maplibre from 'maplibre-gl';
 import * as lucide from 'lucide';
 import moment from 'moment';
 import { Subscription } from 'rxjs';
+import { isAllDay } from '../../features/all-day';
 import { findFlight } from '../../features/flight';
 import { itinerary, mapsUrl } from '../../features/itinerary';
 import { directionsUrl, LonLat, Route, TransitPlan, TravelMode, transitRoute, travelTime } from '../../features/travel';
@@ -60,7 +61,6 @@ async function fetchPath(url: string, read: (response: any) => Route | null): Pr
   }
   return paths.get(url)!;
 }
-
 
 @Component({
   selector: 'app-route-map',
@@ -608,8 +608,7 @@ export class RouteMapComponent implements AfterViewInit, OnDestroy {
 
   private when(event: Event, oneDay: boolean) {
     const day = oneDay ? '' : event.startMoment.format('ddd D MMM') + ', ';
-    const allDay = event.startMoment.format('HH:mm') === '00:00' && event.endMoment.format('HH:mm') === '00:00';
-    if (allDay) return day + 'All day';
+    if (isAllDay(event)) return day + 'All day';
     const sameDay = event.startMoment.isSame(event.endMoment, 'day');
     return `${day}${event.startMoment.format('HH:mm')}–${event.endMoment.format(sameDay ? 'HH:mm' : 'ddd D MMM HH:mm')}`;
   }
