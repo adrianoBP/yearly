@@ -7,7 +7,7 @@ import { ServerService } from './services/server.service';
 import { StatisticsService } from './services/statistics.service';
 import { WindowsService } from './windows/windows.service';
 
-/** Soon after a deploy, yet light on Firebase's free 360 MB a day: each check is about 3 KB */
+/** Soon after a deploy, yet light on Firebase's free 10 GB a month: each check is about 3 KB */
 const UPDATE_CHECK_MS = 2 * 60_000;
 
 @Component({
