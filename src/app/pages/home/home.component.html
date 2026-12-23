@@ -39,6 +39,14 @@
                      label="Go to date"
                      [startAt]="year === currentYear ? null : year + '-01-01'"
                      (valueChange)="jumpTo($event)" />
+    @if (server.down() && server.noticeHidden()) {
+      <button class="icon-btn server-down"
+              aria-label="Yearly's server can't be reached: show details"
+              title="Yearly's server can't be reached"
+              (click)="server.hideNotice(false)">
+        <svg [appIcon]="warningIcon" />
+      </button>
+    }
   </nav>
 
   @if (features.isOn('countdowns') && countdowns.active().length) {
@@ -103,6 +111,7 @@
       </span>
     </button>
     <button class="icon-btn"
+            [class.warn]="server.down() && server.noticeHidden()"
             popovertarget="more-menu"
             aria-label="More"
             title="More">
@@ -160,6 +169,14 @@
              [appIcon]="helpIcon" />
         How to use Yearly
       </a>
+      @if (server.down() && server.noticeHidden()) {
+        <button class="small-only"
+                role="menuitem"
+                (click)="moreMenu.hidePopover(); server.hideNotice(false)">
+          <svg [appIcon]="warningIcon" />
+          Server not reachable
+        </button>
+      }
       <a class="small-only"
          role="menuitem"
          routerLink="/settings">

@@ -27,7 +27,7 @@ export class LandingComponent {
   }
 
   async login() {
-    await this.authService.getAccessTokenAsync();
+    if (!this.authService.isLoggedIn) await this.authService.signIn();
     this.router.navigate(['/home']);
   }
 }

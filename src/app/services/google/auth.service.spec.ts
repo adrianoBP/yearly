@@ -1,4 +1,5 @@
 import { HttpService } from '../api/http.service';
+import { ServerService } from '../server.service';
 import { StatisticsService } from '../statistics.service';
 import { UtilService } from '../util.service';
 import { GoogleAuthService } from './auth.service';
@@ -7,17 +8,20 @@ const CALENDAR = 'https://www.googleapis.com/auth/calendar.readonly https://www.
 
 describe('GoogleAuthService sign-in', () => {
   const server = vi.fn();
-  const util = { serverUrl: 'https://api.example', googleLoginScopes: `${CALENDAR} https://www.googleapis.com/auth/tasks` } as UtilService;
+  const util = new UtilService('1', false, 'id', `${CALENDAR} https://www.googleapis.com/auth/tasks`, 'https://api.example');
+  const create = () => new GoogleAuthService({} as HttpService, util, { query: '', counted: () => {} } as StatisticsService, new ServerService(util));
   const comeBack = async (scope: string, state = 'mine') => {
     sessionStorage.setItem('googleSignIn', JSON.stringify({ state: 'mine', verifier: 'v' }));
     history.replaceState(null, '', `/?${new URLSearchParams({ state, code: 'c', scope })}`);
-    const auth = new GoogleAuthService({} as HttpService, util, { query: '', counted: () => {} } as StatisticsService);
+    const auth = create();
     await auth.completeSignIn();
     return auth;
   };
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    util.serverDown.set(false);
     server.mockReset().mockResolvedValue(new Response(JSON.stringify({ session: 's', accessToken: 'a', expiresIn: 3600 })));
     vi.stubGlobal('fetch', server);
   });
@@ -44,5 +48,56 @@ describe('GoogleAuthService sign-in', () => {
     const auth = await comeBack(CALENDAR, 'someone-elses');
     expect(auth.isLoggedIn).toBe(false);
     expect(server).not.toHaveBeenCalled();
+  });
+
+  describe('with the server down', () => {
+    /** Leaving for Google never comes back in real life; here it ends the wait, so the test can go on */
+    const leaves = (auth: GoogleAuthService) => vi.spyOn(auth, 'signIn').mockRejectedValue('left for Google');
+    const used = (hasBeenActive: boolean) =>
+      Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive }, configurable: true });
+
+    beforeEach(() => {
+      server.mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
+      localStorage.setItem('googleSession', 's');
+      used(true);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      delete (navigator as any).userActivation;
+    });
+
+    it('goes back to Google when the server went down during the sign-in, instead of failing', async () => {
+      const signIn = vi.spyOn(GoogleAuthService.prototype, 'signIn').mockRejectedValue('left for Google');
+      await comeBack(CALENDAR).catch(() => {});
+      expect(signIn).toHaveBeenCalledOnce();
+    });
+
+    it('asks for a sign-in rather than leaving a page in use, and stays signed in', async () => {
+      const auth = create();
+      const signIn = leaves(auth);
+      await expect(auth.getAccessTokenAsync()).rejects.toContain('ran out');
+      expect(signIn).not.toHaveBeenCalled();
+      expect(auth.needsSignIn()).toBe(true);
+      expect(localStorage.getItem('googleSession')).toBe('s');
+    });
+
+    it('renews through Google by itself when just opened, only once', async () => {
+      used(false);
+      const auth = create();
+      const signIn = leaves(auth);
+      await expect(auth.getAccessTokenAsync()).rejects.toBe('left for Google');
+      await expect(auth.getAccessTokenAsync()).rejects.toContain('ran out');
+      expect(signIn).toHaveBeenCalledOnce();
+    });
+
+    it('goes back to the server session once the server answers', async () => {
+      const auth = create();
+      await auth.getAccessTokenAsync().catch(() => {});
+      util.serverDown.set(false);
+      server.mockResolvedValue(new Response(JSON.stringify({ accessToken: 'b', expiresIn: 3600 })));
+      await auth.getAccessTokenAsync();
+      expect(auth.needsSignIn()).toBe(false);
+      expect(JSON.parse(localStorage.getItem('googleAccessToken')!).token).toBe('b');
+    });
   });
 });

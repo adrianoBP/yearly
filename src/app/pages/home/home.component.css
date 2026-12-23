@@ -109,6 +109,10 @@
   transform: scale(0.96);
 }
 
+.icon-btn.server-down {
+  color: var(--warning);
+}
+
 .actions {
   grid-column: 3;
   justify-self: end;
@@ -494,5 +498,14 @@
 
   .actions .settings-btn {
     display: none;
+  }
+
+  /* So does the warning about the server, which then shows in the More button's colour */
+  .icon-btn.server-down {
+    display: none;
+  }
+
+  .actions .warn {
+    color: var(--warning);
   }
 }

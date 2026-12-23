@@ -29,17 +29,20 @@ export class AuthService {
     return this.authService.signInError;
   }
 
+  /** The sign-in ran out and the server isn't there to renew it */
+  get needsSignIn(): boolean {
+    return this.authService.needsSignIn();
+  }
+
   /** Finishes a sign-in coming back from Google, then loads the account; runs before the first page (app.config.ts) */
   async init(): Promise<void> {
     await this.authService.completeSignIn();
     if (this.isLoggedIn) this.userService.loadUserInfo().catch(console.warn);
   }
 
-  async getAccessTokenAsync(): Promise<void> {
-    if (this.authService.isLoggedIn) return;
-
-    await this.authService.getAccessTokenAsync();
-    this.userService.loadUserInfo();
+  /** Leaves for Google's sign-in page, which comes back to init */
+  async signIn(): Promise<void> {
+    await this.authService.signIn();
   }
 
   logOut(): void {

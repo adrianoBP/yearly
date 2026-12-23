@@ -102,7 +102,7 @@
           </div>
         </li>
       } @empty {
-        <li class="muted">Loading calendars…</li>
+        <li class="muted">{{ calendarsFailed ? "Your calendars couldn't be loaded. Go back to the calendar and try again." : "Loading calendars…" }}</li>
       }
     </ul>
   </section>
@@ -187,6 +187,9 @@
               <span class="muted">This browser can't receive notifications. On iPhone and iPad, add Yearly to the Home Screen first.</span>
             }
           }
+          @if (push === 'server-down') {
+            <span class="muted">Yearly's server can't be reached, so no notifications arrive until it's back.</span>
+          }
           @if (push === 'blocked') {
             <span class="muted">Notifications are blocked for Yearly in this browser's site settings.</span>
           }
@@ -206,8 +209,8 @@
         <input type="checkbox"
                class="switch"
                id="notifications"
-               [checked]="push === 'on'"
-               [disabled]="pushBusy || push === 'no-server' || push === 'unsupported' || push === 'blocked'"
+               [checked]="push === 'on' || (push === 'server-down' && notifications.registered)"
+               [disabled]="pushBusy || push === 'no-server' || push === 'server-down' || push === 'unsupported' || push === 'blocked'"
                (change)="togglePush($any($event.target))">
       </li>
       <li>
@@ -300,7 +303,7 @@
           </div>
 
           @if (integrations.serverMissing(provider.id)) {
-            <span class="muted">Browsers can't reach this service directly. It works once the Yearly server is set up.</span>
+            <span class="muted">Browsers can't reach this service directly. It works once the Yearly server is {{ utilService.serverDown() ? 'reachable again' : 'set up' }}.</span>
           }
           @if (result) {
             <span class="result"

@@ -175,7 +175,8 @@ li + li {
         described in section 3.</li>
       <li><strong>Notification data</strong>, only if you turn notifications on, as described in section 4.</li>
       <li><strong>Your IP address</strong>, which the Service Provider's server sees on each request and keeps in memory
-        only to limit abuse. It is not written to disk or logged.</li>
+        only to limit abuse. It is not written to disk or logged. The Application also asks the server whether it is
+        working when you open it or come back to it; that request carries nothing else about you.</li>
       <li><strong>Totals of sign-ins and use</strong>: how many devices signed in and were used each day and month. The
         Service Provider's server counts these from the sign-ins it keeps anyway (section 3).</li>
       <li><strong>Visitor statistics, only if you allow them:</strong> which country your IP address belongs to, your type
@@ -362,7 +363,9 @@ li + li {
       <li>Your settings stay in your browser, and your API keys and map choices also in the hidden app folder in your Google
         Drive, until you delete them. Logging out removes the API keys, map choices, home address and saved copies of your
         data from that browser, but not the choice of which calendars to show.</li>
-      <li>The encrypted sign-in token is deleted when you log out, or automatically after 180 days without use.</li>
+      <li>The encrypted sign-in token is deleted when you log out, or automatically after 180 days without use. If the
+        server can't be reached when you log out, the token stays there for those 180 days, but its key is deleted from your
+        browser, so nobody can use it.</li>
       <li>Notification alerts are deleted once sent. A device's notification data is deleted when you turn
         notifications off or log out, or automatically after 60 days without use.</li>
       <li>IP addresses are only held in the Service Provider's server's memory, for up to a day, and are never stored.</li>

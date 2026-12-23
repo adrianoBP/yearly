@@ -31,7 +31,7 @@ interface Device {
   publicKey: string;
 }
 
-export type PushState = 'no-server' | 'unsupported' | 'blocked' | 'off' | 'on';
+export type PushState = 'no-server' | 'server-down' | 'unsupported' | 'blocked' | 'off' | 'on';
 
 const randomId = () => crypto.randomUUID().replace(/-/g, '');
 const isTimed = (e: Event) => !(e.startMoment.format('HH:mm') === '00:00' && e.endMoment.format('HH:mm') === '00:00');
@@ -53,10 +53,17 @@ export class NotificationsService {
 
   get state(): PushState {
     this.changed();
+    if (this.util.serverDown()) return 'server-down';
     if (!this.util.serverUrl) return 'no-server';
     if (!this.swPush.isEnabled || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
     if (Notification.permission === 'denied') return 'blocked';
     return this.device ? 'on' : 'off';
+  }
+
+  /** This device's switch is on, even if alerts can't reach it right now */
+  get registered(): boolean {
+    this.changed();
+    return this.device != null;
   }
 
   /** Asks the browser's permission and registers this device */
@@ -73,7 +80,8 @@ export class NotificationsService {
     localStorage.removeItem(PUSH_DEVICE_KEY);
     this.changed.update((n) => n + 1);
     localStorage.removeItem(PUSH_SENT_KEY);
-    if (device) await this.call(device, 'DELETE').catch(() => {});
+    // With the server down, the device goes from its list when the next alert there is refused
+    if (device && this.util.serverUrl) await this.call(device, 'DELETE').catch(() => {});
     await this.swPush.unsubscribe().catch(() => {});
   }
 

@@ -1,4 +1,4 @@
-import { ApplicationRef, ChangeDetectorRef, Component, HostListener, NgZone, ViewChild, inject } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, Component, HostListener, NgZone, ViewChild, effect, inject, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import moment from 'moment';
 import * as lucide from 'lucide';
@@ -23,6 +23,7 @@ import { pushBackStep } from '../../back-steps';
 import { DatePickerComponent } from '../../shared/date-picker/date-picker.component';
 import { SyncService } from '../../services/sync.service';
 import { FeaturesService } from '../../services/features.service';
+import { ServerService } from '../../services/server.service';
 import { StatisticsService } from '../../services/statistics.service';
 import { YearReviewParameters } from '../../windows/year-review/year-review.component';
 import { SearchCommand, SearchComponent } from './search/search.component';
@@ -64,8 +65,12 @@ export class HomeComponent {
   searchIcon = lucide.Search;
   closeIcon = lucide.X;
   todayIcon = lucide.CalendarDays;
+  warningIcon = lucide.TriangleAlert;
 
   isLoading = true;
+  /** The calendars or the year on screen couldn't be loaded, so what's shown is saved events, or none */
+  private loadFailed = false;
+  server = inject(ServerService);
   private appRef = inject(ApplicationRef);
 
   settings: Settings = {
@@ -111,6 +116,10 @@ export class HomeComponent {
     private statistics: StatisticsService
   ) {
     this.buildMonths();
+    // The Yearly server is back, and with it the sign-in: load what couldn't be
+    effect(() => {
+      if (!this.server.down() && this.loadFailed) untracked(() => this.load());
+    });
   }
 
   async ngOnInit() {
@@ -119,6 +128,7 @@ export class HomeComponent {
     this.countdowns.reload();
 
     const live = this.calendarService.getCalendars();
+    live.catch(() => {}); // Handled by load
     // Last visit's copy (service worker cache) while Google answers; loadEventsIntoCalendars then refreshes it
     const cached = await this.calendarService.getCachedCalendars();
     if (cached) {
@@ -128,9 +138,24 @@ export class HomeComponent {
       if (events.length && year === this.year) this.setEvents(events);
     }
 
-    this.calendars = await live;
-    this.settings = this.settingsService.addCalendars(this.calendars);
-    this.loadEventsIntoCalendars();
+    await this.load(live);
+  }
+
+  /** The calendars, then the year's events; a failure keeps what's on screen, and refreshing tries again */
+  private async load(calendars = this.calendarService.getCalendars()) {
+    this.loadFailed = false;
+    this.isLoading = true;
+    try {
+      this.calendars = await calendars;
+      this.settings = this.settingsService.addCalendars(this.calendars);
+    } catch (e) {
+      console.error(e);
+      this.loadFailed = true;
+      this.isLoading = false;
+      this.cdr.markForCheck();
+      return;
+    }
+    await this.loadEventsIntoCalendars();
   }
 
   onDayHover(hover: DayHover | null) {
@@ -301,6 +326,10 @@ export class HomeComponent {
     const busy = () =>
       this.isLoading || this.drag || this.calendarService.isAddingEvent || this.windowsService.anyWindowOpen();
     if (document.visibilityState !== 'visible' || !this.online || busy() || Date.now() - this.fetchedAt < maxAge) return;
+    if (this.loadFailed) {
+      this.load();
+      return;
+    }
     const year = this.year;
     this.fetchedAt = Date.now();
     this.fetchYear(year)
@@ -384,6 +413,11 @@ export class HomeComponent {
 
   /** Notifications stop on this device too: the next person to sign in here may be someone else */
   async logOut() {
+    if (
+      !navigator.onLine &&
+      !confirm("You're offline. If you log out, you'll need an internet connection to log back in, and the events saved on this device will be removed.\n\nLog out anyway?")
+    )
+      return;
     await this.notifications.disable();
     this.authService.logOut();
   }
@@ -426,6 +460,7 @@ export class HomeComponent {
     const known = this.yearCache.has(year);
     this.setEvents(this.yearCache.get(year) ?? []);
     this.isLoading = true;
+    this.loadFailed = false;
     let landed = false;
     // Not loaded this session: the last visit's copy (service worker cache) until the live one lands
     if (!known)
@@ -433,23 +468,31 @@ export class HomeComponent {
         if (!landed && events.length && year === this.year) this.setEvents(events);
       });
     try {
+      // No calendars: they couldn't be loaded, so an empty year would be wrong
+      if (!this.calendars.length) throw 'No calendars loaded';
       const events = await this.fetchYear(year);
+      landed = true;
       this.fetchedAt = Date.now();
       this.yearCache.set(year, events);
       if (year === this.year) this.setEvents(events);
+    } catch (e) {
+      console.error(e);
+      if (year === this.year) this.loadFailed = true;
+      return;
     } finally {
-      landed = true;
       if (year === this.year) this.isLoading = false;
       this.cdr.markForCheck();
     }
 
     for (const neighbour of [year - 1, year + 1]) {
       if (!this.yearCache.has(neighbour))
-        this.fetchYear(neighbour).then((events) => {
-          if (this.yearCache.has(neighbour)) return;
-          this.yearCache.set(neighbour, events);
-          this.scheduleNotifications();
-        });
+        this.fetchYear(neighbour)
+          .then((events) => {
+            if (this.yearCache.has(neighbour)) return;
+            this.yearCache.set(neighbour, events);
+            this.scheduleNotifications();
+          })
+          .catch(() => {}); // Fetched again when it's opened
     }
   }
 
@@ -467,7 +510,7 @@ export class HomeComponent {
     // Offline a calendar missing from the service worker's copy would come back empty: keep what's shown
     if (this.isLoading || !this.online) return;
     for (const year of [...this.yearCache.keys()]) if (year !== this.year) this.yearCache.delete(year);
-    this.loadEventsIntoCalendars();
+    this.load();
   }
 
   changeYear(newYear: number): Promise<void> {

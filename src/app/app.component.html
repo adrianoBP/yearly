@@ -1,4 +1,29 @@
 <router-outlet></router-outlet>
+@if (server.down() && !server.noticeHidden() && auth.isLoggedIn) {
+  <section class="ask"
+           role="status"
+           aria-labelledby="server-title">
+    <h2 id="server-title">Yearly's server can't be reached</h2>
+    @if (auth.needsSignIn) {
+      <p>Your sign-in ran out, so your calendar can't be loaded or changed. Sign in with Google to carry on; until the
+        server is back, that lasts an hour at a time.</p>
+    } @else {
+      <p>Your calendar still works, but some features are off: notifications, football matches in crowd alerts, and
+        staying signed in for longer than an hour.</p>
+    }
+    <div>
+      <button class="btn"
+              (click)="server.hideNotice(true)">Hide</button>
+      <button class="btn"
+              [disabled]="retrying()"
+              (click)="retryServer()">{{ retrying() ? 'Checking…' : 'Retry' }}</button>
+      @if (auth.needsSignIn) {
+        <button class="btn btn-primary wide"
+                (click)="auth.signIn()">Sign in with Google</button>
+      }
+    </div>
+  </section>
+}
 @if (statistics.available && statistics.answer() === null) {
   <!-- Both answers look the same, and nothing is counted in detail until one is given -->
   <section class="ask"

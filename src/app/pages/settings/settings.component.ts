@@ -62,7 +62,7 @@ export class SettingsComponent {
   pushError = false;
 
   pushLabel(state: PushState): string {
-    return { 'no-server': 'Needs the Yearly server', unsupported: 'Not available here', blocked: 'Blocked', off: 'Off', on: 'Ready' }[state];
+    return { 'no-server': 'Needs the Yearly server', 'server-down': 'Server not reachable', unsupported: 'Not available here', blocked: 'Blocked', off: 'Off', on: 'Ready' }[state];
   }
 
   async togglePush(input: HTMLInputElement) {
@@ -129,6 +129,9 @@ export class SettingsComponent {
   getStatusLabel(feature: Feature) {
     const status = this.getFeatureStatus(feature);
     if (status !== 'needs-key') return STATUS_LABELS[status];
+    const waiting = missingKeys(feature, this.integrations.canUse).flat();
+    if (waiting.some((id) => this.integrations.hasKey(id) && this.integrations.serverMissing(id)))
+      return this.utilService.serverDown() ? 'Server not reachable' : 'Needs the Yearly server';
     const names = missingKeys(feature, this.integrations.canUse).map((group) =>
       group.map((id) => this.providers.find((p) => p.id === id)!.name).join(' or ')
     );
@@ -193,10 +196,18 @@ export class SettingsComponent {
     calendars: [],
   };
 
+  calendarsFailed = false;
+
   async ngOnInit() {
     this.sync.start();
-    this.calendars = await this.calendarService.getCalendars();
-    this.settings = this.settingsService.addCalendars(this.calendars);
+    try {
+      this.calendars = await this.calendarService.getCalendars();
+      this.settings = this.settingsService.addCalendars(this.calendars);
+    } catch (e) {
+      console.error(e);
+      this.calendars = (await this.calendarService.getCachedCalendars()) ?? [];
+      this.calendarsFailed = !this.calendars.length;
+    }
     this.cdr.markForCheck();
   }
 

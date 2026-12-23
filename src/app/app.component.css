@@ -35,6 +35,10 @@
   justify-content: center;
 }
 
+.ask .wide {
+  grid-column: 1 / -1;
+}
+
 @keyframes ask-in {
   from {
     opacity: 0;

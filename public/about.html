@@ -140,11 +140,41 @@ kbd { padding: 0.1em 0.45em; font: 500 0.85em var(--font); color: var(--text); b
 /* A piece of the year with a panel over it, put together the way the app does it. Sizes are in cqw, so it scales whole */
 .stage { container-type: inline-size; position: relative; align-self: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .stage > * { position: absolute; }
-.stage .year { inset: 0 auto auto 0; width: 225cqw; max-width: none; translate: var(--x, 0) var(--y, 0); }
+.stage .year { inset: 0 auto auto 0; width: var(--w, 225cqw); max-width: none; translate: var(--x, 0) var(--y, 0); }
 .stage .shade { inset: 0; background: rgb(16 24 40 / 0.22); }
 .stage .panel { width: 52cqw; max-width: none; top: 4cqw; right: 3cqw; border-radius: 1.8cqw; box-shadow: var(--shadow-lg); }
 .stage .middle { top: 14cqw; right: auto; left: 7cqw; width: 86cqw; }
 .stage .fit { inset: 0; width: 100%; }
+
+/* Step 2's year, made by about.js: a small copy of the app's, laid out at the size it has once zoomed in on this month */
+.stage .live { inset: 0 auto auto 0; display: grid; grid-template-columns: repeat(4, 80cqw); grid-auto-rows: 66cqw; translate: var(--x) var(--y); transform-origin: 0 0; user-select: none; }
+.live .month { padding: 2cqw 4cqw; }
+.live .month > b { display: block; height: 7cqw; padding-left: 1.5cqw; font-size: 4.4cqw; line-height: 1.2; letter-spacing: -0.02em; color: #1e3a8a; }
+.live .current > b { color: var(--primary); }
+.live .current > b::after { content: ''; display: inline-block; width: 0.4em; height: 0.4em; margin-left: 0.3em; vertical-align: 0.15em; background: #fbbf24; border-radius: 50%; }
+.live .days { display: grid; grid-template-columns: repeat(7, 1fr); }
+.live .days > i { height: 4.5cqw; font: 600 2.5cqw/1 var(--font); text-align: center; color: #a3a9b4; }
+.live .day { position: relative; display: flex; justify-content: center; align-items: flex-start; height: 8.3cqw; padding: 0.8cqw 0 0; font: 400 max(3cqw, 0.62rem)/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; color: var(--text); background: none; border: 0; border-radius: 1.2cqw; transition: background-color 0.15s; }
+.live .weekend { color: var(--primary); }
+.live .past { color: #a3a9b4; }
+.live .past.weekend { color: #a9c1f5; }
+.live .num { position: relative; display: inline-grid; place-items: center; width: 2.05em; height: 1.4em; border-radius: 0.45em; }
+.live .today .num { font-weight: 600; color: #fff; background: var(--primary); }
+.live .plane { position: absolute; left: 92%; top: -0.2em; width: 0.8em; height: 0.8em; color: var(--text-muted); }
+.live .line { position: absolute; inset: calc(5.6cqw + var(--lane) * 0.95cqw) 0 auto; height: 0.65cqw; background: var(--c); transition: opacity 0.15s; }
+.live .past .line { opacity: 0.45; }
+.live .start { border-top-left-radius: 1cqw; border-bottom-left-radius: 1cqw; }
+.live .end { border-top-right-radius: 1cqw; border-bottom-right-radius: 1cqw; }
+/* As in the app: the day under the pointer is tinted, and only its events stay bright */
+.live .on { background: color-mix(in srgb, var(--hover) 13%, transparent); }
+.live.focus .line:not(.lit) { opacity: 0.22; }
+.live .day:not(button):hover { box-shadow: inset 0 0 0 1px var(--border); }
+.stage .preview { z-index: 1; width: max(44cqw, 11.5rem); padding: 0.55rem 0.7rem; font-size: clamp(0.72rem, 2.4cqw, 0.85rem); line-height: 1.4; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); pointer-events: none; transition: left 0.25s var(--glide), top 0.25s var(--glide); }
+.preview b { display: block; margin-bottom: 0.25rem; font-weight: 600; color: var(--text-muted); }
+.preview span { display: flex; align-items: center; gap: 0.45rem; }
+.preview span::before { content: ''; flex: none; width: 0.55rem; height: 0.55rem; background: var(--c); border-radius: 3px; }
+.preview em { margin-left: auto; font-size: 0.9em; font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-muted); }
+
 .stage .cursor { left: 42cqw; top: 25.5cqw; width: 4.2cqw; filter: drop-shadow(0 2px 3px rgb(16 24 40 / 0.35)); }
 
 @media (min-width: 60rem) {
@@ -220,6 +250,8 @@ html { scroll-behavior: smooth; }
   .stage .panel { animation-name: from-right; }
   .stage .middle { animation-name: pop; }
   .stage .zoom { animation-name: zoom-in; animation-range: entry 40% entry 115%; }
+  .stage .live { animation-name: zoom-live; animation-range: entry 40% entry 115%; }
+  .stage .preview { animation-name: fade; animation-range: entry 100% entry 115%; }
   .stage .after { animation-name: wipe; animation-range: entry 40% entry 75%; }
   .stage .cursor { animation-name: drag; animation-range: entry 40% entry 75%; }
   .stage .after ~ :is(.shade, .panel) { animation-range: entry 80% entry 115%; }
@@ -229,7 +261,8 @@ html { scroll-behavior: smooth; }
     .steps li { view-timeline: --step; }
     .stage { view-timeline: none; }
     .stage > * { animation-range: entry 70% entry 125%; }
-    .stage .zoom { animation-range: entry 60% entry 150%; }
+    .stage :is(.zoom, .live) { animation-range: entry 60% entry 150%; }
+    .stage .preview { animation-range: entry 120% entry 135%; }
     .stage :is(.after, .cursor) { animation-range: entry 60% entry 110%; }
     .stage .after ~ :is(.shade, .panel) { animation-range: entry 115% entry 150%; }
   }
@@ -244,6 +277,8 @@ html { scroll-behavior: smooth; }
 @keyframes from-right { from { transform: translateX(115%); } }
 @keyframes pop { from { opacity: 0; transform: translateY(8%) scale(0.92); } }
 @keyframes zoom-in { from { width: 100cqw; translate: 0 6cqw; } }
+/* The whole year fits first: 100 of its 320cqw */
+@keyframes zoom-live { from { transform: scale(0.3125); translate: 0 6cqw; } }
 @keyframes wipe { from { clip-path: inset(0 98% 0 0); } to { clip-path: inset(0 55% 0 0); } }
 @keyframes drag { from { left: 5cqw; } }
 
@@ -256,6 +291,8 @@ html { scroll-behavior: smooth; }
   @keyframes pop { from { opacity: 0; } }
   @keyframes lie-flat {}
   @keyframes zoom-in {}
+  @keyframes zoom-live {}
+  .stage .preview { transition: none; }
 }
   </style>
 </head>
@@ -346,12 +383,13 @@ html { scroll-behavior: smooth; }
         <div>
           <h3>Read your year</h3>
           <p>Each line is an event, in its calendar's colour. Days with a flight, train, ferry or bus show its icon.</p>
-          <p>Hover over a day to preview its events. The arrows change the year, and <strong>Today</strong> brings you
+          <p>Hover over a day to preview its events<span class="try" hidden>: try it in this sample</span>. The arrows change the year, and <strong>Today</strong> brings you
             back.</p>
         </div>
-        <div class="stage" style="--x: -108cqw; --y: -48cqw">
+        <!-- about.js puts a year to hover over in here; without it, December and its flight on the 20th -->
+        <div class="stage" id="read-year" style="--w: 330cqw; --x: -230cqw; --y: -131cqw">
           <img class="year zoom" src="/guide/year.webp" loading="lazy" width="2880" height="1800"
-               alt="July and August up close: a summer holiday runs as one yellow line from 18 July to 1 August">
+               alt="December up close: a flight on the 20th, with a plane next to the date, starts a trip that runs as one line to the 28th">
         </div>
       </li>
       <li style="--i: 2">

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@angular/core';
+import { Inject, Injectable, signal } from '@angular/core';
 import moment from 'moment';
 import { GoogleCalendar } from './google/calendar.service';
 import { GoogleCalendarEvent, GoogleReminder } from './google/calendar.service';
@@ -47,8 +47,16 @@ export class UtilService {
     return this._googleLoginScopes;
   }
 
-  /** Yearly pass-through server (server/yearly-server.mjs), without a trailing slash; empty when not set up */
+  /** Set by ServerService */
+  readonly serverDown = signal(false);
+
+  /** The Yearly server (server/yearly-server.mjs), without a trailing slash; empty when not set up, or while it's down */
   get serverUrl() {
+    return this.serverDown() ? '' : this._serverUrl;
+  }
+
+  /** The Yearly server's address even while it's down; empty when not set up */
+  get serverAddress() {
     return this._serverUrl;
   }
 

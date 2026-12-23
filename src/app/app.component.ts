@@ -1,8 +1,10 @@
-import { Component, HostListener } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
 
 import { RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
+import { AuthService } from './services/api/auth.service';
+import { ServerService } from './services/server.service';
 import { StatisticsService } from './services/statistics.service';
 import { WindowsService } from './windows/windows.service';
 
@@ -15,6 +17,15 @@ import { WindowsService } from './windows/windows.service';
 })
 export class AppComponent {
   title = 'yearly';
+  auth = inject(AuthService);
+  server = inject(ServerService);
+  retrying = signal(false);
+
+  async retryServer() {
+    this.retrying.set(true);
+    await this.server.check();
+    this.retrying.set(false);
+  }
 
   /** A ripple spreads from where any button is pressed (styles in styles.css) */
   @HostListener('document:pointerdown', ['$event'])
@@ -59,6 +70,7 @@ export class AppComponent {
 
   constructor(private swUpdate: SwUpdate, windowsService: WindowsService, public statistics: StatisticsService) {
     this.trackKeyboard();
+    this.server.start();
     // Apply a freshly downloaded deploy now instead of on the next visit.
     swUpdate.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() => {
       // Never reload over an open event window: it could drop an unsaved edit. The update then applies next visit.

@@ -160,7 +160,8 @@ export class IntegrationsService {
     };
     const server = this.provider(id).server;
     if (server === 'always') {
-      if (!this.utilService.serverUrl) throw "Needs the Yearly server, which isn't set up.";
+      if (!this.utilService.serverUrl)
+        throw this.utilService.serverAddress ? "Needs the Yearly server, which can't be reached." : "Needs the Yearly server, which isn't set up.";
       return viaServer();
     }
     try {

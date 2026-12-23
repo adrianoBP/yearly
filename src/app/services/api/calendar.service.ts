@@ -87,15 +87,19 @@ export class CalendarService {
 
   /**
    * Every allowed calendar's events in a date range, in parallel, filtered by its settings.
-   * cacheOnly: the service worker's copy from the last visit instead of the network (see getCachedEvents)
+   * cacheOnly: the service worker's copy from the last visit instead of the network (see getCachedEvents).
+   * A calendar that fails is left out; throws when they all do, which isn't the same as an empty year
    */
   async getEventsIn(calendars: GoogleCalendar[], settings: CalendarSettings[], start: Date, end: Date, cacheOnly = false): Promise<Event[]> {
-    const perCalendar = await Promise.all(
+    const perCalendar = await Promise.allSettled(
       calendars
         .filter((calendar) => settings.find((cal) => cal.id === calendar.id)?.allowed ?? false)
         .map((calendar) => this.getCalendarEvents(calendar, settings, start, end, cacheOnly))
     );
-    return perCalendar.flat();
+    const failed = perCalendar.filter((result) => result.status === 'rejected');
+    failed.forEach((result) => console.warn('Could not load a calendar', result.reason));
+    if (failed.length && failed.length === perCalendar.length) throw failed[0].reason;
+    return perCalendar.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   }
 
   private async getCalendarEvents(
@@ -105,38 +109,33 @@ export class CalendarService {
     end: Date,
     cacheOnly: boolean
   ): Promise<Event[]> {
-    try {
-      const calendarSettings = settings.find((cal) => cal.id === calendar.id);
+    const calendarSettings = settings.find((cal) => cal.id === calendar.id);
 
-      // The colour palette is cached and shared, so it loads alongside the events
-      const [googleEvents, eventColours] = await Promise.all([
-        cacheOnly ? this.getCachedEvents(start, end, calendar.id) : this.getEvents(start, end, calendar.id),
-        cacheOnly ? this.getCachedEventColours() : this.getEventColours(),
-      ]);
+    // The colour palette is cached and shared, so it loads alongside the events
+    const [googleEvents, eventColours] = await Promise.all([
+      cacheOnly ? this.getCachedEvents(start, end, calendar.id) : this.getEvents(start, end, calendar.id),
+      cacheOnly ? this.getCachedEventColours() : this.getEventColours(),
+    ]);
 
-      return googleEvents
-        // remove recurring and declined events; tasks stay (recurring ones too), as they only show in the day panel
-        .filter(
-          (event) =>
-            (event.recurringEventId == null ||
-              isTask(event) ||
-              (calendarSettings?.allowRecurring && // Show recurring if enabled
-                (event.eventType != 'birthday' || calendarSettings?.allowBirthdays))) && // Show birthdays if enabled (birthdays are recurring)
-            (calendarSettings?.showDeclinedEvents || !isDeclined(event))
+    return googleEvents
+      // remove recurring and declined events; tasks stay (recurring ones too), as they only show in the day panel
+      .filter(
+        (event) =>
+          (event.recurringEventId == null ||
+            isTask(event) ||
+            (calendarSettings?.allowRecurring && // Show recurring if enabled
+              (event.eventType != 'birthday' || calendarSettings?.allowBirthdays))) && // Show birthdays if enabled (birthdays are recurring)
+          (calendarSettings?.showDeclinedEvents || !isDeclined(event))
+      )
+      .map((event) =>
+        this.utilService.googleEventToEvent(
+          event,
+          (event.colorId && eventColours[event.colorId]) || calendar.backgroundColor,
+          calendar.id,
+          calendar.defaultReminders,
+          isWritableCalendar(calendar)
         )
-        .map((event) =>
-          this.utilService.googleEventToEvent(
-            event,
-            (event.colorId && eventColours[event.colorId]) || calendar.backgroundColor,
-            calendar.id,
-            calendar.defaultReminders,
-            isWritableCalendar(calendar)
-          )
-        );
-    } catch (e) {
-      console.log(e);
-      return [];
-    }
+      );
   }
 
   async deleteEvents(events: Event[]): Promise<void> {
