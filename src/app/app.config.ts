@@ -7,6 +7,7 @@ import {
 } from '@angular/router';
 
 import { routes } from './app.routes';
+import { keepLinkedDay } from './linked-day';
 import { CalendarService } from './services/api/calendar.service';
 import { SettingsService } from './services/settings.service';
 import { IntegrationsService } from './services/integrations.service';
@@ -56,7 +57,10 @@ export const appConfig: ApplicationConfig = {
     },
     provideRouter(routes, withPreloading(PreloadAllModules), withViewTransitions()),
     // A sign-in coming back from Google finishes before the first page is picked, so it opens on the calendar
-    provideAppInitializer(() => inject(AuthService).init()),
+    provideAppInitializer(() => {
+      keepLinkedDay();
+      return inject(AuthService).init();
+    }),
     provideHttpClient(withXhr()),
     AuthService,
     UserService,

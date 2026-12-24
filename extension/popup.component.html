@@ -1,0 +1,146 @@
+@if (sample) {
+  <p class="sample">Sample version: nothing is saved to Google</p>
+}
+
+@if (!auth.isLoggedIn || auth.needsSignIn()) {
+  <section class="welcome stagger">
+    <img src="yearly-icon.svg"
+         width="64"
+         height="64"
+         alt="">
+    <h2>Never lose sight of what's&nbsp;next</h2>
+    <p>Add events from any page, and see the days left on Chrome's toolbar.</p>
+    <button class="btn btn-primary"
+            (click)="signIn()">
+      <!-- Google's sign-in rules want its logo in its own colours, on white -->
+      <span class="google-mark">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
+      </span>
+      Continue with Google
+    </button>
+    @if (error()) {
+      <p class="error"
+         role="alert">{{ error() }}</p>
+    }
+    <p class="note">If this closes while you sign in, open it again.</p>
+  </section>
+} @else if (text() !== null) {
+  <app-event-form [text]="text()!"
+                  (closed)="closeForm($event)" />
+} @else {
+  <form class="type-it"
+        (submit)="$event.preventDefault(); fillIn(typed.value)">
+    <svg [appIcon]="addIcon" />
+    <input type="text"
+           id="type-it"
+           placeholder="Dinner Friday 8pm at Rosie's"
+           aria-label="Describe an event in words"
+           autocomplete="off"
+           autofocus
+           #typed>
+    <button class="btn btn-primary">Add</button>
+  </form>
+
+  <div class="sheet-body">
+    @if (added(); as event) {
+      <p class="note"
+         role="status">Added {{ event.title || '(No title)' }}, {{ when(event) }}.</p>
+    }
+
+    @if (countdowns.active().length) {
+      <ul class="countdowns"
+          aria-label="Countdowns">
+        @for (pin of countdowns.active(); track pin.id) {
+          <li [class.next]="$first"
+              [style.--event]="pin.colour">
+            <span class="left"><strong>{{ left(pin).big }}</strong> {{ left(pin).small }}</span>
+            <span class="name">{{ pin.title }}<small>{{ pinDate(pin) }}</small></span>
+            <button class="icon-btn"
+                    title="Remove"
+                    [attr.aria-label]="'Remove countdown to ' + pin.title"
+                    (click)="countdowns.unpin(pin.id)">
+              <svg class="i-jelly"
+                   [appIcon]="closeIcon"
+                   size="0.875em" />
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="empty">
+        <svg [appIcon]="pinIcon"
+             size="1.25rem" />
+        <p><strong>Pin what you're looking forward to</strong><br>The days left until the soonest show on the toolbar.</p>
+      </div>
+    }
+
+    <div class="list-head">
+      <h2>Coming up</h2>
+      <label class="find">
+        <svg [appIcon]="searchIcon"
+             size="0.875em" />
+        <input type="text"
+               placeholder="Find an event"
+               aria-label="Find an event to pin"
+               autocomplete="off"
+               #search
+               (input)="filter.set(search.value)">
+      </label>
+    </div>
+    @if (error()) {
+      <p class="error"
+         role="alert">{{ error() }}</p>
+      <button class="btn"
+              (click)="load()">Try again</button>
+    } @else if (shown(); as events) {
+      <ul aria-label="Coming up">
+        @for (event of events; track event.id) {
+          <li class="event"
+              [style.--event]="event.colour">
+            <a class="day"
+               target="_blank"
+               rel="noopener"
+               title="Open this day in Yearly"
+               [href]="dayLink(event)"
+               [attr.aria-label]="'Open ' + event.startMoment.format('D MMMM YYYY') + ' in Yearly'"><strong>{{ event.startMoment.format('D') }}</strong>{{ event.startMoment.format('MMM') }}</a>
+            <span class="name">{{ event.title || '(No title)' }}<small>{{ when(event) }}</small></span>
+            <button class="icon-btn pin"
+                    title="Pin a countdown"
+                    [attr.aria-label]="'Pin a countdown to ' + (event.title || '(No title)')"
+                    (click)="countdowns.toggle(event)">
+              <svg class="i-pin"
+                   [appIcon]="pinIcon" />
+            </button>
+          </li>
+        } @empty {
+          <li class="note">Nothing found in the next year.</li>
+        }
+      </ul>
+    } @else {
+      <p class="note"
+         role="status"><svg class="spinning"
+             [appIcon]="loadingIcon" /> Loading your events…</p>
+    }
+  </div>
+
+  <footer>
+    <a [href]="yearly"
+       target="_blank"
+       rel="noopener">
+      <img src="yearly-icon.svg"
+           width="14"
+           height="14"
+           alt="">
+      Open Yearly
+    </a>
+    @if (!sample) {
+      <button class="icon-btn"
+              aria-label="Log out"
+              title="Log out"
+              (click)="logOut()">
+        <svg [appIcon]="logOutIcon"
+             size="0.875em" />
+      </button>
+    }
+  </footer>
+}

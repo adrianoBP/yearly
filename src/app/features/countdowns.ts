@@ -29,3 +29,11 @@ export function countdown(pin: Pin, now = moment()): string {
   const m = minutes % 60;
   return `in ${[h && `${h}h`, m && `${m}m`].filter(Boolean).join(' ')}`;
 }
+
+/** The same for a toolbar badge, which fits about four characters: "23d", "8h" or "now" */
+export function badgeText(pin: Pin, now = moment()): string {
+  const start = moment(pin.start);
+  if (!start.isAfter(now)) return 'now';
+  const days = start.clone().startOf('day').diff(now.clone().startOf('day'), 'days');
+  return days ? `${days}d` : `${Math.ceil(start.diff(now, 'hours', true))}h`;
+}

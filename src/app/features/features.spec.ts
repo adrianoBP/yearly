@@ -10,7 +10,7 @@ import { parseAviationstack } from './flight-status';
 import { bufferVerdict, decodePolyline, distanceKm, geohash, neighbours, routeSummary, routeTtlMs, transitRoute, travelTime, directionsUrl } from './travel';
 import { footballCandidates, leaveBy, ticketmasterNearby } from './crowd';
 import { dateQuery, searchEvents } from './search';
-import { activePins, countdown } from './countdowns';
+import { activePins, badgeText, countdown } from './countdowns';
 import { buildAlerts, reminderAlerts } from './alerts';
 import { itinerary } from './itinerary';
 
@@ -471,6 +471,13 @@ describe('countdowns', () => {
     expect(countdown(pin('2026-11-25T10:45', '2026-11-25T11:00'), now)).toBe('in 45m');
     expect(countdown(pin('2026-11-25T10:00:30', '2026-11-25T11:00'), now)).toBe('in 1m');
     expect(countdown(pin('2026-11-24T00:00', '2026-11-27T00:00'), now)).toBe('now');
+  });
+
+  it('fits a toolbar badge', () => {
+    expect(badgeText(pin('2026-12-18T09:00', '2026-12-20T00:00'), now)).toBe('23d');
+    expect(badgeText(pin('2026-11-26T00:00', '2026-11-27T00:00'), now)).toBe('1d');
+    expect(badgeText(pin('2026-11-25T13:20', '2026-11-25T14:00'), now)).toBe('4h');
+    expect(badgeText(pin('2026-11-24T00:00', '2026-11-27T00:00'), now)).toBe('now');
   });
 
   it('drops ended pins and sorts the rest soonest first', () => {

@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "outDir": "../out-tsc/extension"
+  },
+  "files": [
+    "main.ts",
+    "background.ts",
+    "chrome.d.ts"
+  ],
+  "include": []
+}

@@ -1,0 +1,103 @@
+<header>
+  <button class="icon-btn"
+          aria-label="Back"
+          title="Back"
+          (click)="closed.emit(null)">
+    <svg [appIcon]="backIcon" />
+  </button>
+  <h2>New event</h2>
+</header>
+
+<form class="sheet-body"
+      id="event"
+      (ngSubmit)="save()">
+  <input type="text"
+         id="title"
+         name="title"
+         placeholder="Add title"
+         aria-label="Title"
+         autocomplete="off"
+         [ngModel]="title()"
+         (ngModelChange)="title.set($event)">
+  @if (!dateFound()) {
+    <p class="note"
+       role="status">Couldn't find a date in that. Set it below.</p>
+  }
+
+  <section>
+    <svg [appIcon]="clockIcon" />
+    <div>
+      <label class="toggle-row">
+        <span>All day</span>
+        <input type="checkbox"
+               class="switch"
+               [checked]="allDay()"
+               (change)="allDay.set(!allDay())">
+      </label>
+      <div class="when"
+           [class.all-day]="allDay()">
+        <span>Starts</span>
+        <app-date-picker label="Start date"
+                         [value]="startDate()"
+                         (valueChange)="setStartDate($event)" />
+        @if (!allDay()) {
+          <app-time-picker label="Start time"
+                           [value]="startTime()"
+                           (valueChange)="startTime.set($event)" />
+        }
+      </div>
+      <div class="when"
+           [class.all-day]="allDay()">
+        <span>Ends</span>
+        <app-date-picker label="End date"
+                         [value]="endDate()"
+                         [min]="startDate()"
+                         (valueChange)="endDate.set($event)" />
+        @if (!allDay()) {
+          <app-time-picker label="End time"
+                           [value]="endTime()"
+                           (valueChange)="endTime.set($event)" />
+        }
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <svg [appIcon]="placeIcon" />
+    <input type="text"
+           id="place"
+           name="place"
+           placeholder="Add location"
+           aria-label="Location"
+           autocomplete="off"
+           [ngModel]="location()"
+           (ngModelChange)="location.set($event)">
+  </section>
+
+  <section>
+    <svg [appIcon]="pinIcon" />
+    <label class="toggle-row">
+      <span>Pin a countdown<small>Shows the days left on the toolbar</small></span>
+      <input type="checkbox"
+             class="switch"
+             [checked]="pin()"
+             (change)="pin.set(!pin())">
+    </label>
+  </section>
+  @if (error()) {
+    <p class="error"
+       role="alert">{{ error() }}</p>
+  }
+</form>
+<footer>
+  <button class="btn btn-primary"
+          form="event"
+          [disabled]="saving()">
+    @if (saving()) {
+      <svg class="spinning"
+           [appIcon]="loadingIcon" /> Saving…
+    } @else {
+      Add to calendar
+    }
+  </button>
+</footer>

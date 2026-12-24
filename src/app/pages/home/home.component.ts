@@ -21,6 +21,7 @@ import { UserService } from '../../services/api/user.service';
 import { bucketEventsByDay, dayKey } from './events-by-day';
 import { withViewTransition } from '../../view-transition';
 import { pushBackStep } from '../../back-steps';
+import { takeLinkedDay } from '../../linked-day';
 import { DatePickerComponent } from '../../shared/date-picker/date-picker.component';
 import { SyncService } from '../../services/sync.service';
 import { FeaturesService } from '../../services/features.service';
@@ -93,7 +94,9 @@ export class HomeComponent {
   };
 
   currentYear = new Date().getFullYear();
-  year: number = savedYear() ?? this.currentYear;
+  /** From a link (linked-day.ts): its panel opens once the year has loaded */
+  private linkedDay = takeLinkedDay();
+  year: number = this.linkedDay?.getFullYear() ?? savedYear() ?? this.currentYear;
   months: Month[] = [];
 
   /** Raw events of the displayed year; eventsByDay is derived from it */
@@ -173,6 +176,16 @@ export class HomeComponent {
     }
     await this.loadEventsIntoCalendars();
     await this.reopenUnsaved();
+    this.openLinkedDay();
+  }
+
+  private openLinkedDay() {
+    const day = this.linkedDay;
+    this.linkedDay = null;
+    // The user may have moved on while the year loaded
+    if (!day || day.getFullYear() !== this.year || this.windowsService.anyWindowOpen()) return;
+    this.jumpTo(moment(day).format('YYYY-MM-DD'));
+    this.openDay(day, 'right');
   }
 
   /** An event that was being typed when the sign-in ran out */

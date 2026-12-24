@@ -430,4 +430,6 @@ npx ng build
 - The service worker, and so notifications, only runs in the production configuration. To try notifications locally,
   run the app with `npx ng serve --configuration production` (still on port 4200). Reload the page twice after a
   change: the service worker serves the previous version first.
+- [extension](extension/README.md) is a Chrome extension, not published yet: add an event from any page, and see a countdown
+  on the toolbar. `npm run extension` builds it.
 - Versions and deploys are automatic: see [Deploying](#deploying).

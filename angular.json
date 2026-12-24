@@ -63,6 +63,31 @@
               },
               "serviceWorker": "ngsw-config.json"
             },
+            "extension": {
+              "browser": "extension/main.ts",
+              "index": "extension/popup.html",
+              "tsConfig": "extension/tsconfig.json",
+              "outputPath": {
+                "base": "dist/extension",
+                "browser": ""
+              },
+              "assets": [
+                {
+                  "glob": "manifest.json",
+                  "input": "extension"
+                },
+                {
+                  "glob": "icon-128x128.png",
+                  "input": "public/icons"
+                },
+                {
+                  "glob": "yearly-icon.svg",
+                  "input": "public"
+                }
+              ],
+              "outputHashing": "none",
+              "serviceWorker": false
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Yearly: Add & Countdown",
+  "version": "0.1.0",
+  "description": "Add events to your Google Calendar from any page, and see the days left until them on Chrome's toolbar.",
+  "minimum_chrome_version": "127",
+  "icons": { "128": "icon-128x128.png" },
+  "action": { "default_title": "Yearly", "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["alarms", "contextMenus", "identity", "storage"]
+}
