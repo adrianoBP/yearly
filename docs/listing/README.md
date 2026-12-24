@@ -37,8 +37,13 @@ makes the images in this folder again.
 
 ### OAuth scopes
 
-They must match the consent screen exactly. If the consent screen also has `userinfo.email` or `userinfo.profile`, add those
-too.
+Exactly these four, both here and on the consent screen (**Google Auth Platform → Data Access**), plus `userinfo.email` and
+`userinfo.profile`, which Google adds by itself. They are also the ones the app asks for (`googleLoginScopes` in
+`src/app/app.config.ts`). Paste the whole addresses: Google's list has narrower calendar scopes with similar names, and with
+those the app asks for permissions again after installing, which Google rejects.
+
+Before submitting, install Yearly from the listing with an account that has never used it, open it and sign in. No second
+permission screen may appear, unless you click **Stay signed in**.
 
 | Scope | Why Yearly needs it (also useful for the verification form) |
 |---|---|
@@ -96,7 +101,7 @@ PRIVACY
 • If you turn on notifications, the server keeps each upcoming alert, with its event's title, only until it's sent.
 • Your settings sync through a hidden folder in your own Google Drive™. Yearly can't see your other files.
 • Your data is never sold or used for advertising.
-• Logging out ends Yearly's access to your account.
+• Logging out deletes that device's sign-in. You can remove Yearly's access at any time in your Google Account.
 
 PRICE
 Yearly is free and open source. A few optional extras, such as travel times and live flight status, need an API key that you get for free from the service behind them.

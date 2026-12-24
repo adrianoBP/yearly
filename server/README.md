@@ -9,7 +9,9 @@ One small Node file with no dependencies, for four jobs the browser can't do alo
   one as a push notification when it's due, then deletes it. It never sees API keys.
 - **Staying signed in:** Google's browser sign-in lasts an hour, and renewing it needs the client secret, which can't
   live in a browser. The server keeps Google's long-lived sign-in token, encrypted with a key only the signed-in
-  device has, and hands that device a fresh hour-long token when it asks.
+  device has, and hands that device a fresh hour-long token when it asks. Google only sends that token with its permission
+  screen, which it skips when everything was granted before (on another device, say). The sign-in then lasts an hour, and
+  the app offers to stay signed in, which shows that screen once.
 - **Statistics:** it counts how many devices use Yearly and, on devices that allow it, from where, on what and with which
   features, and draws them on a private [dashboard](#statistics).
 
@@ -112,7 +114,7 @@ The buttons at the top choose how far back it looks: 3, 7, 10 or 14 days, or 1, 
 included. **Month by month** at the bottom always shows the last 12 months.
 
 - **Active and new devices** come from the sign-ins the server keeps anyway, so they cover every device except those that
-  said no. They're devices, not people: a phone and a laptop count as two, and logging out and in again
+  said no and those signed in for only an hour. They're devices, not people: a phone and a laptop count as two, and logging out and in again
   counts as new, unless the device allowed statistics (it then remembers the day it was last counted).
 - **Countries, device types, features and landing page visits** need a yes to the question the app asks once on each
   device, as EU rules want, so they cover only part of the visitors. Visits and features count once a day per device.
@@ -146,7 +148,8 @@ would share a few rate limits.
   Changes to existing devices and sessions are written every 30 seconds and when the service stops; new ones at once.
 - `sessions.json`: for each signed-in device, a hash of its session secret and Google's refresh token, encrypted with
   a key made from that secret. The server never stores the secret, so this file alone can't reach anyone's calendar.
-  Logging out revokes the token at Google and deletes it; a session unused for 180 days is forgotten.
+  Logging out deletes the token without revoking it at Google, which would sign out every device and bring back Google's
+  permission screen. A session unused for 180 days is forgotten.
 - `stats.json`: the statistics, as totals per day and month. No IP address, user agent or device is in it.
 
 ## Uninstall

@@ -829,13 +829,6 @@ svg.spinning {
   pointer-events: none;
 }
 
-/* A second, quieter line under an action */
-.menu small {
-  display: block;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
 .menu .danger:is(:hover, :focus-visible) {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);

@@ -265,6 +265,11 @@
   @if (saveError) {
     <p class="note error"
        role="alert">{{ saveError }}</p>
+    @if (auth.needsSignIn) {
+      <button type="button"
+              class="btn sign-in"
+              (click)="auth.signIn(true)">Sign in again</button>
+    }
   }
 
   <!-- Lets Enter in any field submit the form -->

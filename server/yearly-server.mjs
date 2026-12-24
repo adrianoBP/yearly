@@ -20,9 +20,11 @@
 //    which can't live in a browser. The server swaps a sign-in code for Google's long-lived refresh token and gives
 //    the device a session secret instead. The refresh token is kept encrypted with a key made from that secret,
 //    which only the device has, so the data folder alone can't be used to reach anyone's calendar.
-//      POST /auth/token     { code, redirectUri, codeVerifier } → { session, accessToken, expiresIn }
+//      POST /auth/token     { code, redirectUri, codeVerifier } → { session, accessToken, expiresIn }, without a session when Google
+//                            sends no refresh token
 //      POST /auth/refresh   Authorization: Bearer <session> → { accessToken, expiresIn }
-//      POST /auth/logout    Authorization: Bearer <session>; revokes the refresh token at Google and forgets it
+//      POST /auth/logout    Authorization: Bearer <session>; forgets the refresh token. Yearly's access stays granted at Google,
+//                            so signing in again asks for nothing and other devices stay signed in
 //    Needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET; without them these answer 503 and the app signs in for an hour.
 //
 // 4. Statistics, for the owner. Only totals per day and month are kept: no IP address, no user agent, nothing that ties
@@ -74,7 +76,6 @@ const MAX_NEW_PER_DAY = 20;
 /** A session unused this long is forgotten; Google drops refresh tokens unused for six months anyway */
 const SESSION_EXPIRY = 180 * DAY;
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 
 /** Notifications only go to the browsers' own push services, so this server can't be used to post anywhere else */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /(^|\.)push\.apple\.com$/];
@@ -749,8 +750,9 @@ export function createServer({
         return end(res, 502);
       }
       if (answer.status !== 200) return end(res, 400, { error: answer.body.error ?? 'google_refused' });
-      // Google only sends one with consent asked (prompt=consent), which the app always does
-      if (!answer.body.refresh_token) return end(res, 400, { error: 'no_refresh_token' });
+      const tokens = { accessToken: answer.body.access_token, expiresIn: answer.body.expires_in };
+      // Google leaves it out when everything was granted before: the sign-in then lasts an hour, and the app offers to stay
+      if (!answer.body.refresh_token) return end(res, 200, tokens);
       const session = b64url(crypto.randomBytes(32));
       // Full: the device that went longest without opening Yearly signs in again next time
       if (Object.keys(sessions).length >= MAX_SESSIONS) dropOldest(sessions, 'usedAt');
@@ -758,7 +760,7 @@ export function createServer({
       sessions[key] = { sealed: sealToken(answer.body.refresh_token, session), usedAt: now() };
       countDevice(req, ip, sessions[key], true);
       saveSessions();
-      return end(res, 200, { session, accessToken: answer.body.access_token, expiresIn: answer.body.expires_in });
+      return end(res, 200, { session, ...tokens });
     }
 
     const session = (req.headers.authorization ?? '').replace(/^Bearer /, '');
@@ -789,7 +791,6 @@ export function createServer({
 
     if (pathname === '/auth/logout') {
       if (refreshToken) {
-        await googleRequest(GOOGLE_REVOKE_URL, { token: refreshToken }).catch(() => {});
         delete sessions[key];
         unsaved.sessions = true;
       }
@@ -844,7 +845,7 @@ export function createServer({
     if (isAuth) return auth(req, res, pathname, origin, net, ip);
     if (isPush) return push(req, res, pathname, net);
     if (isStats) return countFeature(req, res, pathname.slice('/stats/'.length), net);
-    if (upstreamUrl(req.url ?? '') && keepsSignIns && !signedIn(req)) return end(res, 401, { message: 'Sign in to Yearly again.' });
+    if (upstreamUrl(req.url ?? '') && keepsSignIns && !signedIn(req)) return end(res, 401, { message: 'Choose “Stay signed in” in Yearly first.' });
     return passThrough(req, res);
   }
 

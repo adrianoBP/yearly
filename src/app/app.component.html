@@ -24,6 +24,29 @@
       }
     </div>
   </section>
+} @else if (!server.down() && auth.isLoggedIn && auth.hourLong && (auth.needsSignIn || (auth.hourLong === 'ask' && !windowsService.anyWindowOpen()))) {
+  <section class="ask"
+           role="status"
+           aria-labelledby="stay-title">
+    @if (auth.needsSignIn) {
+      <h2 id="stay-title">Your sign-in ran out</h2>
+      <p>Your calendar can't be loaded or changed until you sign in again. Google will ask you to confirm Yearly's access
+        once, and this device then stays signed in. An event you're still typing will be here when you're back.</p>
+    } @else {
+      <h2 id="stay-title">Stay signed in on this device?</h2>
+      <p>Google will ask you to confirm Yearly's access once. Until then, your sign-in lasts an hour, and notifications and
+        football matches in crowd alerts are off.</p>
+    }
+    <div>
+      @if (!auth.needsSignIn) {
+        <button class="btn"
+                (click)="auth.notNow()">Not now</button>
+      }
+      <button class="btn btn-primary"
+              [class.wide]="auth.needsSignIn"
+              (click)="auth.signIn(true)">Stay signed in</button>
+    </div>
+  </section>
 } @else if (updateReady() && !windowsService.anyWindowOpen()) {
   <!-- Waits for open panels to close: a reload could drop an unsaved edit -->
   <section class="ask"
@@ -43,9 +66,16 @@
   <section class="ask"
            aria-labelledby="ask-title">
     <h2 id="ask-title">Can Yearly count how it's used?</h2>
-    <p>If you allow it, this device's country, its type, the features it opens and how many public transport routes it
-      looks up are added to totals on Yearly's own server. Only the totals are kept. You can change your mind at any time.
-      <a href="/privacy-policy">Privacy policy</a></p>
+    @if (auth.isLoggedIn) {
+      <p>If you allow it, this device's country, its type, the features it opens and how many public transport routes it
+        looks up are added to totals on Yearly's own server. Only the totals are kept. You can change your answer at any
+        time in Settings. <a href="/privacy-policy">Privacy policy</a></p>
+    } @else {
+      <p>If you allow it, visits to this page are added to totals on Yearly's own server. Once you sign in, so are this
+        device's country, its type, the features it opens and how many public transport routes it looks up. Only the totals
+        are kept. You can change your answer at any time with "Statistics choice" at the bottom of this page, or in Settings
+        once you've signed in. <a href="/privacy-policy">Privacy policy</a></p>
+    }
     <div>
       <button class="btn"
               (click)="statistics.setAnswer('no')">No thanks</button>

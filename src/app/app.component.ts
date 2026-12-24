@@ -3,6 +3,7 @@ import { RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
 import { AuthService } from './services/api/auth.service';
+import { GoogleAuthService } from './services/google/auth.service';
 import { ServerService } from './services/server.service';
 import { StatisticsService } from './services/statistics.service';
 import { WindowsService } from './windows/windows.service';
@@ -66,6 +67,12 @@ export class AppComponent {
 
   reload() {
     document.location.reload();
+  }
+
+  /** Logged out in another tab: this one would keep showing the calendar, with a token that works for up to an hour */
+  @HostListener('window:storage', ['$event'])
+  loggedOutElsewhere(event: StorageEvent) {
+    if (event.key === GoogleAuthService.ACCESS_TOKEN_KEY && event.newValue === null) this.reload();
   }
 
   /** Looks for a new deploy while the app is on screen, and whenever it's back there: phones keep it in the background */

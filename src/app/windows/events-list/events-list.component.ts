@@ -1,15 +1,18 @@
 import { ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import moment, { Moment } from 'moment';
 import { WindowParameters, WindowsService } from '../windows.service';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { LONG_PRESS_MS, SwipeDirective } from '../../shared/swipe/swipe.directive';
+import { AuthService } from '../../services/api/auth.service';
 import { CalendarService } from '../../services/api/calendar.service';
 import { UtilService, canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { CountdownsService, dayPinId } from '../../services/countdowns.service';
 import { FeaturesService } from '../../services/features.service';
 import { EditEventParameters } from '../event-edit/event-edit.component';
+import { keepUnsavedEvent } from '../event-edit/unsaved-event';
 import { GoogleCalendar } from '../../services/google/calendar.service';
 import { UserService } from '../../services/api/user.service';
 import { DayTask, GoogleTasksService, NEEDS_TASKS_ACCESS, taskLinkId } from '../../services/google/tasks.service';
@@ -161,9 +164,11 @@ export class EventsListComponent implements OnInit, OnDestroy {
     private settingsService: SettingsService,
     private host: ElementRef<HTMLElement>,
     private ngZone: NgZone,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private auth: AuthService
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as EventsListParameters;
+    auth.leaving.pipe(takeUntilDestroyed()).subscribe(() => this.keepUnsaved());
   }
 
   async ngOnInit(): Promise<void> {
@@ -502,7 +507,18 @@ export class EventsListComponent implements OnInit, OnDestroy {
   private failed(e: unknown, error: string) {
     console.error(e);
     if (e === NEEDS_TASKS_ACCESS) this.askForTasksAccess();
+    else if (this.auth.needsSignIn)
+      this.say('Your sign-in ran out.', { label: 'Sign in again', run: () => this.auth.signIn(true) });
     else this.say(`${error} Try again.`);
+  }
+
+  /** Signing in again leaves the page: a new event not in Google yet opens again afterwards (HomeComponent) */
+  private keepUnsaved() {
+    const block = this.blocks.find((b) => b.draft);
+    if (!block) return;
+    if (this.editing === block) block.event.title = this.editTitle.trim();
+    this.setTimes(block);
+    if (block.event.title) keepUnsavedEvent({ event: block.event, original: block.event, isNewEvent: true });
   }
 
   /** Sends an event as it is now to Google, and to the calendar behind */
@@ -831,6 +847,12 @@ export class EventsListComponent implements OnInit, OnDestroy {
     return writable.find((c) => c.primary) ?? writable[0];
   }
 
+  /** The draft's times as drawn */
+  private setTimes({ event, start, end }: Block) {
+    event.startMoment = this.dayStart.add(start, 'minutes');
+    event.endMoment = this.dayStart.add(end, 'minutes');
+  }
+
   private removeDraft(block: Block) {
     this.blocks = this.blocks.filter((b) => b !== block);
     if (this.selected === block) this.selected = null;
@@ -840,8 +862,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
   /** Shown as made at once; it can't be moved or renamed until Google gives it an id */
   private createDraft(block: Block, title: string) {
     block.event.title = title;
-    block.event.startMoment = this.dayStart.add(block.start, 'minutes');
-    block.event.endMoment = this.dayStart.add(block.end, 'minutes');
+    this.setTimes(block);
     block.saving = true;
     let undone = false;
     /** What's on screen once made: later steps change this object (an undone delete gives it a new id) */
@@ -905,8 +926,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     if (block.saving) return;
     const { event } = block;
     if (this.editing === block) event.title = this.editTitle.trim();
-    event.startMoment = this.dayStart.add(block.start, 'minutes');
-    event.endMoment = this.dayStart.add(block.end, 'minutes');
+    this.setTimes(block);
     // Leaving the title box now mustn't save or drop the draft (commitTitle skips once nothing is being edited)
     this.editing = null;
     this.windowsService.openWindow(

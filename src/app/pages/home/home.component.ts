@@ -14,6 +14,7 @@ import { WindowContainerComponent } from '../../windows/window-container/window-
 import { WindowsService } from '../../windows/windows.service';
 import { EventsListParameters } from '../../windows/events-list/events-list.component';
 import { EditEventParameters } from '../../windows/event-edit/event-edit.component';
+import { takeUnsavedEvent } from '../../windows/event-edit/unsaved-event';
 import { UtilService, canEditEvent, isTask, isWritableCalendar } from '../../services/util.service';
 import { AuthService } from '../../services/api/auth.service';
 import { UserService } from '../../services/api/user.service';
@@ -66,6 +67,20 @@ export class HomeComponent {
   closeIcon = lucide.X;
   todayIcon = lucide.CalendarDays;
   warningIcon = lucide.TriangleAlert;
+
+  /** What the warning icon says, and the notice it opens again (app.component.html); null when all is well */
+  get warning(): { label: string; text: string; show: () => void } | null {
+    if (this.server.down()) {
+      const text = "Yearly's server can't be reached";
+      return this.server.noticeHidden() ? { label: 'Server not reachable', text, show: () => this.server.hideNotice(false) } : null;
+    }
+    if (this.authService.hourLong !== 'later' || this.authService.needsSignIn) return null;
+    return {
+      label: 'Some features are off',
+      text: 'Some features are off until you stay signed in: notifications, and football matches in crowd alerts',
+      show: () => this.authService.offerToStay(),
+    };
+  }
 
   isLoading = true;
   /** The calendars or the year on screen couldn't be loaded, so what's shown is saved events, or none */
@@ -157,6 +172,17 @@ export class HomeComponent {
       return;
     }
     await this.loadEventsIntoCalendars();
+    await this.reopenUnsaved();
+  }
+
+  /** An event that was being typed when the sign-in ran out */
+  private async reopenUnsaved() {
+    const unsaved = takeUnsavedEvent(this.calendars.find((c) => c.primary)?.id);
+    if (!unsaved) return;
+    const { event, original, isNewEvent } = unsaved;
+    await this.jumpTo(original.startMoment.format('YYYY-MM-DD'));
+    if (isNewEvent) this.openNewEvent(event, 'right', { original });
+    else this.openEditor(event, original);
   }
 
   onDayHover(hover: DayHover | null) {
@@ -640,14 +666,14 @@ export class HomeComponent {
   typeNewEvent() {
     this.setAddingEvent(false);
     const start = moment().add(1, 'hour').startOf('hour');
-    this.openNewEvent(this.tempEvent(start.toDate(), start.clone().add(1, 'hour').toDate()), 'right', true);
+    this.openNewEvent(this.tempEvent(start.toDate(), start.clone().add(1, 'hour').toDate()), 'right', { focusQuickAdd: true });
   }
 
-  private openNewEvent(newEvent: EventDisplayDetails, side: 'left' | 'right', focusQuickAdd = false) {
+  private openNewEvent(newEvent: EventDisplayDetails, side: 'left' | 'right', options: Partial<EditEventParameters> = {}) {
     const cleanUp = () => this.cancelNewEvent();
     this.windowsService.openWindow(
       'edit-event',
-      { event: newEvent, isNewEvent: true, focusQuickAdd } as EditEventParameters,
+      { event: newEvent, isNewEvent: true, ...options } as EditEventParameters,
       side,
       (createdEvent: Event) => {
         cleanUp();
@@ -713,17 +739,24 @@ export class HomeComponent {
       this.openDay(date.toDate(), 'right');
       return;
     }
-    const details = { ...event, canEdit: canEditEvent(event, this.userService.emailAddress) } as EventDisplayDetails;
-    const neighbours = loaded.filter((e) => e.id !== event.id && e.startMoment.isSame(date, 'day'));
+    this.openEditor({ ...event, canEdit: canEditEvent(event, this.userService.emailAddress) } as EventDisplayDetails);
+  }
+
+  /** The editor without a day panel behind it; original: see EditEventParameters */
+  private openEditor(details: EventDisplayDetails, original?: Event) {
+    const date = details.startMoment;
+    const loaded = [...this.yearCache.values()].flat();
+    const neighbours = loaded.filter((e) => e.id !== details.id && e.startMoment.isSame(date, 'day'));
     this.windowsService.openWindow(
       'edit-event',
       {
         date: date.toDate(),
         event: details,
         isNewEvent: false,
+        original,
         neighbours,
         // No day panel behind it to offer Undo, so it asks first
-        onDelete: () => confirm(`Delete "${details.title || 'this event'}"?`) && this.deletePinnedEvent(details),
+        onDelete: () => confirm(`Delete "${details.title || 'this event'}"?`) && this.deletePinnedEvent((original as EventDisplayDetails) ?? details),
       } as EditEventParameters,
       'right',
       (updated?: EventDisplayDetails) => {
@@ -743,7 +776,7 @@ export class HomeComponent {
     } catch (e) {
       console.error(e);
       this.addEventsToCalendar([event]);
-      alert("Couldn't delete it from Google Calendar.");
+      alert(`Couldn't delete it from Google Calendar.${this.authService.needsSignIn ? ' Your sign-in ran out.' : ''}`);
     }
   }
 

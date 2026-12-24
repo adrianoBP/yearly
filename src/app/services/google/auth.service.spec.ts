@@ -44,6 +44,83 @@ describe('GoogleAuthService sign-in', () => {
     expect(auth.signInError).toBe('');
   });
 
+  it('asks before leaving a page in use when the server no longer has the session', async () => {
+    const signIn = vi.spyOn(GoogleAuthService.prototype, 'signIn').mockRejectedValue('left for Google');
+    Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: true }, configurable: true });
+    localStorage.setItem('googleSession', 's');
+    server.mockImplementation(async (url: string) => new Response('', { status: url.includes('/auth/refresh') ? 401 : 200 }));
+    const auth = create();
+    await expect(auth.getAccessTokenAsync()).rejects.toContain('Stay signed in');
+    expect([auth.needsSignIn(), auth.hourLong()]).toEqual([true, 'ask']);
+    expect(signIn).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    delete (navigator as any).userActivation;
+  });
+
+  describe('when Google gives no refresh token', () => {
+    const anHour = () => server.mockImplementation(async () => new Response(JSON.stringify({ accessToken: 'a', expiresIn: 3600 })));
+    const used = (hasBeenActive: boolean) => Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive }, configurable: true });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      delete (navigator as any).userActivation;
+    });
+
+    it('signs in for an hour and offers to stay, until a sign-in that does', async () => {
+      anHour();
+      const auth = await comeBack(CALENDAR);
+      expect([auth.isLoggedIn, auth.hourLong(), localStorage.getItem('googleSession')]).toEqual([true, 'ask', null]);
+      auth.setHourLong('later');
+      expect(create().hourLong()).toBe('later');
+      const again = await comeBack(CALENDAR);
+      expect(again.hourLong()).toBe('later'); // Not asked again...
+      again.logOut();
+      expect((await comeBack(CALENDAR)).hourLong()).toBe('ask'); // ...until logging out
+
+      server.mockImplementation(async () => new Response(JSON.stringify({ session: 's', accessToken: 'a', expiresIn: 3600 })));
+      expect((await comeBack(CALENDAR)).hourLong()).toBeNull();
+      expect(create().hourLong()).toBeNull();
+    });
+
+    it('keeps a sign-in that already lasts', async () => {
+      localStorage.setItem('googleSession', 'old');
+      anHour();
+      expect((await comeBack(CALENDAR)).hourLong()).toBeNull();
+      expect(localStorage.getItem('googleSession')).toBe('old');
+    });
+
+    it('never leaves a page in use once the hour is over, but renews by itself when just opened', async () => {
+      const signIn = vi.spyOn(GoogleAuthService.prototype, 'signIn').mockRejectedValue('left for Google');
+      localStorage.setItem('googleSignInForAnHour', 'later');
+      localStorage.setItem('googleAccessToken', JSON.stringify({ token: 'old', expiryDate: new Date(0) }));
+      used(true);
+      const auth = create();
+      await expect(auth.getAccessTokenAsync()).rejects.toContain('Stay signed in');
+      expect(auth.needsSignIn()).toBe(true);
+      expect(signIn).not.toHaveBeenCalled();
+
+      used(false);
+      await expect(create().completeSignIn()).rejects.toBe('left for Google');
+      expect(signIn).toHaveBeenCalledExactlyOnceWith(false, true);
+    });
+  });
+
+  it("renews without a screen, and says so when Google can't", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { origin: 'http://localhost', assign });
+    localStorage.setItem('googleLoginHint', 'me@example.com');
+    void create().signIn(false, true);
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
+    const asked = new URL(assign.mock.lastCall![0]).searchParams;
+    expect(['prompt', 'response_type', 'login_hint', 'scope'].map((key) => asked.get(key))).toEqual(['none', 'token', 'me@example.com', CALENDAR]);
+    expect(server).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+
+    history.replaceState(null, '', `/#${new URLSearchParams({ state: asked.get('state')!, error: 'interaction_required' })}`);
+    const auth = create();
+    await auth.completeSignIn();
+    expect([auth.isLoggedIn, auth.signInError]).toEqual([false, 'Your sign-in ran out. Continue with Google to carry on.']);
+  });
+
   it("ignores a sign-in this tab didn't start", async () => {
     const auth = await comeBack(CALENDAR, 'someone-elses');
     expect(auth.isLoggedIn).toBe(false);

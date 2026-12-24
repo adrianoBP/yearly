@@ -194,8 +194,11 @@ Weather (Open-Meteo), places (OpenStreetMap) and bank holidays (Nager.Date) need
 
 - Google Calendar and Google Tasks are read and changed straight from your browser with your own Google sign-in. To keep you signed in,
   the Yearly server holds Google's long-lived sign-in token, encrypted with a key only your device has. Logging out
-  revokes it at Google and deletes it. If the server can't be reached then, the token stays there without its key, so nobody
-  can use it, until it's deleted after 180 days.
+  deletes it; the permission given at Google stays until it's removed in the Google Account, which signs out every device.
+  When Google gives no such token, the sign-in lasts an hour until the user picks **Stay signed in**. After **Not now**,
+  opening the app renews it without showing a Google screen, and the warning icon in the header (in the More menu on small
+  phones) says what's off. If the server can't be reached when logging out, the token stays there without its key, so
+  nobody can use it, until it's deleted after 180 days.
 - The app checks that the Yearly server answers when it opens and when you return to it. The check carries no data.
 - API keys stay in your browser and your own Google Drive. Requests go from your device to each service, except
   football-data.org (and Ticketmaster when the browser can't reach it), which pass through the Yearly server without

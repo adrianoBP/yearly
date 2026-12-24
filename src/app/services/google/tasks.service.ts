@@ -98,7 +98,8 @@ export class GoogleTasksService {
 
   /** Signs in again so Google asks for the Tasks permission (the page leaves for Google and comes back) */
   allowAccess(): Promise<never> {
-    return this.googleAuthService.signIn();
+    // Google shows its permission screen anyway, and the refresh token kept so far doesn't cover Tasks
+    return this.googleAuthService.signIn(true);
   }
 
   /** Every list's tasks due within a day of the date, so a calendar copy late at night still finds its task */

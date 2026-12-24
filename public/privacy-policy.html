@@ -152,7 +152,7 @@ li + li {
 <article class="policy">
   <h1>Privacy Policy</h1>
   <!-- The deploy (.github/workflows/deploy.yml) puts the release version here before building -->
-  <p class="meta">Effective as of 23 December 2026 · Yearly <span>v0.0.0-dev</span></p>
+  <p class="meta">Effective as of 24 December 2026 · Yearly <span>v0.0.0-dev</span></p>
 
   <p>This privacy policy explains how Yearly (the "Application"), a web app at
     <a href="https://yearly.adrianobp.dev">yearly.adrianobp.dev</a> that shows your Google Calendar one year per page,
@@ -285,12 +285,14 @@ li + li {
     </div>
     <p>Your calendar is read and changed straight from your device. To keep you signed in, the Service Provider's server
       keeps the long-lived sign-in token Google issues, encrypted with a key that only your signed-in device holds,
-      and uses it only to give that device a new hour-long access token. It never reads your calendar itself. Logging
-      out revokes the token at Google and deletes it, and a token unused for 180 days is deleted automatically. You
-      can also remove the Application's access at any time from your
+      and uses it only to give that device a new hour-long access token. It never reads your calendar itself. If Google
+      issues no such token, your sign-in lasts an hour at a time, until you choose to stay signed in. Logging out deletes
+      the token from the server, and a token unused for 180 days is deleted automatically. Logging out doesn't withdraw the
+      permission you gave the Application at Google, so that signing in again doesn't ask for it again. You can withdraw it
+      at any time from your
       <a href="https://myaccount.google.com/permissions"
          target="_blank"
-         rel="noopener noreferrer">Google Account</a>.</p>
+         rel="noopener noreferrer">Google Account</a>, which signs out all your devices.</p>
     <p>Google user data is used only to show your calendars, events and tasks, to create, edit and delete events, to tick
       off and delete tasks, when you ask for it, and to sync your Yearly settings. It is not sold, not used for
       advertising, and not shared with anyone except as described in this policy.</p>
@@ -344,9 +346,9 @@ li + li {
 
   <section>
     <h2>5. Your choices</h2>
-    <p>You can stop the Application from accessing your data at any time by logging out, which revokes its access at
-      Google and deletes your sign-in token and notification data from the Service Provider's server, or by removing
-      Yearly from your
+    <p>You can stop the Application from accessing your data at any time by logging out on each device, which deletes
+      that device's sign-in token and notification data from the Service Provider's server. To also withdraw the permission
+      you gave it, which ends its access on all your devices, remove Yearly from your
       <a href="https://myaccount.google.com/permissions"
          target="_blank"
          rel="noopener noreferrer">Google Account</a>. You can delete the hidden app folder from Google Drive's

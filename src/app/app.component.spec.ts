@@ -11,18 +11,18 @@ import { WindowsService } from './windows/windows.service';
 describe('AppComponent', () => {
   const windowOpen = signal(false);
 
-  const setUp = () => {
+  const setUp = (auth: Partial<AuthService> = {}) => {
     const swUpdate = { isEnabled: true, versionUpdates: new Subject<{ type: string }>(), checkForUpdate: vi.fn().mockResolvedValue(false) };
     TestBed.configureTestingModule({
       imports: [AppComponent],
-      providers: [provideRouter([]), { provide: SwUpdate, useValue: swUpdate }, { provide: WindowsService, useValue: { anyWindowOpen: windowOpen } }, { provide: AuthService, useValue: {} }, { provide: UtilService, useValue: new UtilService('1', false, 'id', 'scopes', '') }],
+      providers: [provideRouter([]), { provide: SwUpdate, useValue: swUpdate }, { provide: WindowsService, useValue: { anyWindowOpen: windowOpen } }, { provide: AuthService, useValue: auth }, { provide: UtilService, useValue: new UtilService('1', false, 'id', 'scopes', '') }],
     });
     const fixture = TestBed.createComponent(AppComponent);
     const card = () => {
       fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).querySelector('[aria-labelledby="update-title"]');
     };
-    return { swUpdate, card };
+    return { fixture, swUpdate, card };
   };
 
   afterEach(() => vi.useRealTimers());
@@ -59,5 +59,49 @@ describe('AppComponent', () => {
     // The next deploy is news again
     swUpdate.versionUpdates.next({ type: 'VERSION_READY' });
     expect(card()).not.toBeNull();
+  });
+
+  it('reloads when another tab logs out, and not when it signs in or renews', () => {
+    const reload = vi.spyOn(AppComponent.prototype, 'reload').mockImplementation(() => {});
+    setUp();
+    const stored = (key: string, newValue: string | null) => window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    stored('googleAccessToken', '{}');
+    stored('googleSession', null);
+    expect(reload).not.toHaveBeenCalled();
+    stored('googleAccessToken', null);
+    expect(reload).toHaveBeenCalledOnce();
+    reload.mockRestore();
+  });
+
+  it('offers to stay signed in once no panel is open, and always when the sign-in ran out', () => {
+    const hourLong = signal('ask');
+    const needsSignIn = signal(false);
+    const auth = {
+      isLoggedIn: true,
+      get hourLong() { return hourLong(); },
+      get needsSignIn() { return needsSignIn(); },
+      notNow: vi.fn(),
+      signIn: vi.fn(),
+    };
+    windowOpen.set(true);
+    const { fixture } = setUp(auth);
+    const buttons = () => {
+      fixture.detectChanges();
+      return [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[aria-labelledby="stay-title"] button')];
+    };
+    expect(buttons()).toEqual([]);
+
+    windowOpen.set(false);
+    buttons()[0].click();
+    expect(auth.notNow).toHaveBeenCalledOnce();
+    buttons()[1].click();
+    expect(auth.signIn).toHaveBeenCalledExactlyOnceWith(true);
+
+    hourLong.set('later');
+    expect(buttons()).toEqual([]);
+    needsSignIn.set(true);
+    windowOpen.set(true);
+    expect(buttons().map((button) => button.textContent)).toEqual(['Stay signed in']);
+    windowOpen.set(false);
   });
 });

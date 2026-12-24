@@ -45,7 +45,8 @@ export class NotificationsService {
     private live: LiveService,
     private places: WeatherService,
     private settingsService: SettingsService,
-    private features: FeaturesService
+    private features: FeaturesService,
+    private auth: GoogleAuthService
   ) {}
 
   /** Bumped when this device is registered or removed, so OnPush views showing the state redraw */
@@ -193,7 +194,10 @@ export class NotificationsService {
     // A device new to the server needs this device's sign-in there, so nobody can fill its table with fake devices
     const session = localStorage.getItem(GoogleAuthService.SESSION_KEY);
     const response = await this.call(device, 'PUT', '', { subscription: subscription.toJSON(), alerts }, session ? { 'X-Yearly-Session': session } : {});
-    if (response.status === 401) throw 'Sign out and in again to turn notifications on.';
+    if (response.status === 401) {
+      this.auth.setHourLong('ask');
+      throw 'Choose “Stay signed in” first, then turn notifications on.';
+    }
     if (!response.ok) throw `The Yearly server refused this device (${response.status}).`;
   }
 

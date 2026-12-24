@@ -1,9 +1,11 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import * as lucide from 'lucide';
 import { IconComponent } from '../../shared/icon/icon.component';
 import moment from 'moment';
 import { Event, EventDisplayDetails } from '../../interfaces/event.interface';
+import { AuthService } from '../../services/api/auth.service';
 import { CalendarService } from '../../services/api/calendar.service';
 import { GoogleCalendar } from '../../services/google/calendar.service';
 import { SettingsService } from '../../services/settings.service';
@@ -18,6 +20,7 @@ import { isAllDay } from '../../features/all-day';
 import { descriptionHtml } from '../../features/description';
 import { mapsUrl } from '../../features/itinerary';
 import { parseEventText } from '../../features/text-event';
+import { keepUnsavedEvent } from './unsaved-event';
 
 export interface EditEventParameters extends WindowParameters {
   isNewEvent: boolean;
@@ -28,6 +31,8 @@ export interface EditEventParameters extends WindowParameters {
   neighbours?: Event[];
   /** Deletes the event once the editor has closed; without it there's no Delete button */
   onDelete?: () => void;
+  /** The event as it is in Google, when it comes back unsaved from signing in again (unsaved-event.ts) */
+  original?: Event;
 }
 
 @Component({
@@ -74,11 +79,14 @@ export class EventEditComponent {
     public windowsService: WindowsService,
     private settingsService: SettingsService,
     public features: FeaturesService,
-    public countdowns: CountdownsService
+    public countdowns: CountdownsService,
+    public auth: AuthService
   ) {
     this.parameters = this.windowsService.getOpenedWindow()?.parameters as EditEventParameters;
     // Make a copy of the event to allow for cancelling changes
-    this.originalEvent = { ...this.parameters.event };
+    this.originalEvent = this.parameters.original ?? { ...this.parameters.event };
+    if (this.parameters.original) this.saveError = "This isn't saved yet: your sign-in ran out. Check it, then save.";
+    auth.leaving.pipe(takeUntilDestroyed()).subscribe(() => this.keepUnsaved());
   }
 
   async ngOnInit() {
@@ -94,13 +102,25 @@ export class EventEditComponent {
     this.eventEndTime = endMoment.format('HH:mm');
 
     this.calendars = await this.getCalendars();
-    this.selectedCalendar = this.parameters.isNewEvent
-      ? this.calendars.find((calendar) => calendar.primary) || this.calendars[0]
-      : this.calendars.find((calendar) => calendar.id === this.parameters.event.calendarId) || null;
+    this.selectedCalendar =
+      this.calendars.find((calendar) => calendar.id === this.parameters.event.calendarId) ||
+      (this.parameters.isNewEvent && (this.calendars.find((calendar) => calendar.primary) || this.calendars[0])) ||
+      null;
     this.cdr.markForCheck();
 
     // A new event starts with typing its title; an existing one is mostly read, so no field (and no phone keyboard) jumps up
     if (this.parameters.isNewEvent) document.getElementById(this.parameters.focusQuickAdd ? 'quick-add' : 'event-title')?.focus();
+  }
+
+  /** Signing in again leaves the page: what's typed here opens again afterwards (HomeComponent) */
+  private keepUnsaved() {
+    this.applyQuickAdd();
+    const { isNewEvent } = this.parameters;
+    const event = { ...this.parameters.event, calendarId: this.selectedCalendar?.id || this.parameters.event.calendarId };
+    const { start, end } = this.getRange();
+    if (start.isValid() && end.isValid()) [event.startMoment, event.endMoment] = [start, end];
+    if (isNewEvent || JSON.stringify(event) !== JSON.stringify(this.originalEvent))
+      keepUnsavedEvent({ event, original: this.originalEvent, isNewEvent });
   }
 
   /** Countdowns are for what's still to come */
@@ -295,7 +315,9 @@ export class EventEditComponent {
     } catch (e) {
       // Keep the panel open with the user's input so they can retry
       console.error(e);
-      this.saveError = "Couldn't save to Google Calendar. Try again.";
+      this.saveError = this.auth.needsSignIn
+        ? "This isn't saved yet: your sign-in ran out. Sign in again, and it will still be here."
+        : "Couldn't save to Google Calendar. Try again.";
       return;
     } finally {
       this.isSaving = false;

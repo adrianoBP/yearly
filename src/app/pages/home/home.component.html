@@ -39,11 +39,11 @@
                      label="Go to date"
                      [startAt]="year === currentYear ? null : year + '-01-01'"
                      (valueChange)="jumpTo($event)" />
-    @if (server.down() && server.noticeHidden()) {
-      <button class="icon-btn server-down"
-              aria-label="Yearly's server can't be reached: show details"
-              title="Yearly's server can't be reached"
-              (click)="server.hideNotice(false)">
+    @if (warning; as warning) {
+      <button class="icon-btn warning"
+              [attr.aria-label]="warning.text + '. Show details'"
+              [title]="warning.text"
+              (click)="warning.show()">
         <svg [appIcon]="warningIcon" />
       </button>
     }
@@ -111,7 +111,7 @@
       </span>
     </button>
     <button class="icon-btn"
-            [class.warn]="server.down() && server.noticeHidden()"
+            [class.warn]="warning"
             popovertarget="more-menu"
             aria-label="More"
             title="More">
@@ -169,12 +169,12 @@
              [appIcon]="helpIcon" />
         How to use Yearly
       </a>
-      @if (server.down() && server.noticeHidden()) {
+      @if (warning; as warning) {
         <button class="small-only"
                 role="menuitem"
-                (click)="moreMenu.hidePopover(); server.hideNotice(false)">
+                (click)="moreMenu.hidePopover(); warning.show()">
           <svg [appIcon]="warningIcon" />
-          Server not reachable
+          {{ warning.label }}
         </button>
       }
       <a class="small-only"
@@ -188,13 +188,7 @@
               (click)="moreMenu.hidePopover(); logOut()">
         <svg class="i-out"
              [appIcon]="exitIcon" />
-        <span>
-          Log out
-          <!-- The server revokes Yearly's access at Google, which ends every device's sign-in; without it only this one ends -->
-          @if (utilService.serverUrl) {
-            <small>This signs you out on all your devices</small>
-          }
-        </span>
+        Log out
       </button>
     </div>
     <a class="icon-btn settings-btn"

@@ -43,7 +43,6 @@ async function start({ google = { clientId: 'id', clientSecret: 'secret' } } = {
     // A fake Google: codes "good" and "noRefresh" succeed, refresh token "revoked" is refused
     googleRequest: async (url, params) => {
       googleCalls.push({ url, params });
-      if (url.endsWith('/revoke')) return { status: 200, body: {} };
       if (params.grant_type === 'authorization_code') {
         if (params.code === 'good') return { status: 200, body: { access_token: 'a1', expires_in: 3599, refresh_token: 'refresh-token-r1' } };
         if (params.code === 'noRefresh') return { status: 200, body: { access_token: 'a1', expires_in: 3599 } };
@@ -244,7 +243,9 @@ test('signs in once, then hands out fresh access tokens until logged out', async
 
     assert.equal((await call('POST', '/auth/refresh', { token: 'x'.repeat(43) })).status, 401);
     assert.equal((await call('POST', '/auth/logout', { token: session })).status, 204);
-    assert.equal(googleCalls[2].params.token, 'refresh-token-r1');
+    // Revoking at Google would sign out every device, and bring its permission screen back
+    assert.equal(googleCalls.length, 2);
+    assert.deepEqual(app.sessions(), {});
     assert.equal((await call('POST', '/auth/refresh', { token: session })).status, 401);
   } finally {
     close();
@@ -259,7 +260,8 @@ test('refuses bad sign-ins and forgets sessions Google revoked', async () => {
     assert.equal((await signIn({ codeVerifier: 'short' })).status, 400);
     assert.equal((await signIn({ code: 'wrong' })).status, 400);
     const noRefresh = await signIn({ code: 'noRefresh' });
-    assert.deepEqual([noRefresh.status, await noRefresh.json()], [400, { error: 'no_refresh_token' }]);
+    assert.deepEqual([noRefresh.status, await noRefresh.json()], [200, { accessToken: 'a1', expiresIn: 3599 }]);
+    assert.deepEqual(app.sessions(), {});
     assert.equal((await call('POST', '/auth/token', { origin: 'https://evil.example', body: {} })).status, 403);
 
     const session = crypto.randomBytes(32).toString('base64url');
