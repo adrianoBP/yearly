@@ -24,26 +24,37 @@
       }
     </div>
   </section>
-} @else if (!server.down() && auth.isLoggedIn && auth.hourLong && (auth.needsSignIn || (auth.hourLong === 'ask' && !windowsService.anyWindowOpen()))) {
+} @else if (!server.down() && auth.isLoggedIn && auth.hourLong && (auth.needsSignIn || ((auth.endsAt || auth.hourLong === 'ask') && !windowsService.anyWindowOpen()))) {
   <section class="ask"
            role="status"
            aria-labelledby="stay-title">
     @if (auth.needsSignIn) {
       <h2 id="stay-title">Your sign-in ran out</h2>
-      <p>Your calendar can't be loaded or changed until you sign in again. Google will ask you to confirm Yearly's access
-        once, and this device then stays signed in. An event you're still typing will be here when you're back.</p>
+      <p>Your calendar can't be loaded or changed until you sign in again, for an hour or to stay signed in. To stay, Google
+        will ask you to confirm Yearly's access. An event you're still typing will be here when you're back.</p>
+    } @else if (auth.endsAt) {
+      <h2 id="stay-title">Your sign-in ends at {{ auth.endsAt | date: 'HH:mm' }}</h2>
+      <p>Extend it by an hour, or stay signed in on this device. Either way you go to Google and come straight back; to stay
+        signed in, Google will ask you to confirm Yearly's access.</p>
     } @else {
       <h2 id="stay-title">Stay signed in on this device?</h2>
       <p>Google will ask you to confirm Yearly's access once. Until then, your sign-in lasts an hour, and notifications and
         football matches in crowd alerts are off.</p>
     }
     <div>
-      @if (!auth.needsSignIn) {
+      @if (auth.needsSignIn) {
+        <button class="btn"
+                (click)="auth.signIn()">Sign in for an hour</button>
+      } @else {
         <button class="btn"
                 (click)="auth.notNow()">Not now</button>
+        @if (auth.endsAt) {
+          <button class="btn"
+                  (click)="auth.signIn()">Extend by an hour</button>
+        }
       }
       <button class="btn btn-primary"
-              [class.wide]="auth.needsSignIn"
+              [class.wide]="!auth.needsSignIn && auth.endsAt"
               (click)="auth.signIn(true)">Stay signed in</button>
     </div>
   </section>
@@ -65,17 +76,10 @@
   <!-- Both answers look the same, and nothing is counted in detail until one is given -->
   <section class="ask"
            aria-labelledby="ask-title">
-    <h2 id="ask-title">Can Yearly count how it's used?</h2>
-    @if (auth.isLoggedIn) {
-      <p>If you allow it, this device's country, its type, the features it opens and how many public transport routes it
-        looks up are added to totals on Yearly's own server. Only the totals are kept. You can change your answer at any
-        time in Settings. <a href="/privacy-policy">Privacy policy</a></p>
-    } @else {
-      <p>If you allow it, visits to this page are added to totals on Yearly's own server. Once you sign in, so are this
-        device's country, its type, the features it opens and how many public transport routes it looks up. Only the totals
-        are kept. You can change your answer at any time with "Statistics choice" at the bottom of this page, or in Settings
-        once you've signed in. <a href="/privacy-policy">Privacy policy</a></p>
-    }
+    <h2 id="ask-title">Help improve Yearly?</h2>
+    <p>Allow basic statistics about how Yearly is used. Only totals are kept, never your events.
+      <a href="/privacy-policy#statistics">See what's counted</a>. You can change your answer at any time
+      {{ auth.isLoggedIn ? 'in Settings' : 'with "Statistics choice" at the bottom of this page' }}.</p>
     <div>
       <button class="btn"
               (click)="statistics.setAnswer('no')">No thanks</button>

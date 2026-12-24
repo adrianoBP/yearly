@@ -508,7 +508,7 @@ export class EventsListComponent implements OnInit, OnDestroy {
     console.error(e);
     if (e === NEEDS_TASKS_ACCESS) this.askForTasksAccess();
     else if (this.auth.needsSignIn)
-      this.say('Your sign-in ran out.', { label: 'Sign in again', run: () => this.auth.signIn(true) });
+      this.say('Your sign-in ran out.', { label: 'Sign in again', run: () => this.auth.signInAgain() });
     else this.say(`${error} Try again.`);
   }
 

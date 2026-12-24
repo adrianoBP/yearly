@@ -37,6 +37,7 @@
   --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-padding-top: 5rem; }
 body { font-family: var(--font); font-size: 15px; line-height: 1.4; color: var(--text); -webkit-font-smoothing: antialiased; }
 a { color: var(--primary); text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
 body {
@@ -171,16 +172,16 @@ li + li {
         not done, or delete them, when you ask it to. They are read and changed straight from your browser.</li>
       <li><strong>Your Yearly settings</strong> (for example which calendars are shown, and any optional API keys), kept
         in your browser and synced through a hidden app folder in your own Google Drive.</li>
-      <li><strong>A sign-in token</strong>, kept encrypted on the Service Provider's server so you stay signed in, as
-        described in section 3.</li>
+      <li><strong>A sign-in token</strong>, only if you choose to stay signed in, kept encrypted on the Service Provider's
+        server, as described in section 3.</li>
       <li><strong>Notification data</strong>, only if you turn notifications on, as described in section 4.</li>
       <li><strong>Your IP address</strong>, which the Service Provider's server sees on each request and keeps in memory
         only to limit abuse. It is not written to disk or logged. The Application also asks the server whether it is
         working when you open it or come back to it; that request carries nothing else about you.</li>
       <li><strong>Totals of sign-ins and use</strong>: how many devices signed in and were used each day and month. The
         Service Provider's server counts these from the sign-ins it keeps anyway (section 3).</li>
-      <li><strong>Visitor statistics, only if you allow them:</strong> which country your IP address belongs to, your type
-        of device (such as "Android, Chrome", from what every browser sends with a request), visits to the landing page,
+      <li id="statistics"><strong>Visitor statistics, only if you allow them:</strong> which country your IP address belongs
+        to, your type of device (such as "Android, Chrome", from what every browser sends with a request), visits to the landing page,
         and which features are opened, such as the leave planner (never what's in them). Each is counted at most once a day
         per device. Public transport routes looked up in "Where to be" are counted each time, but never from or to where, to
         keep within the limit of the service that finds them.</li>
@@ -283,10 +284,10 @@ li + li {
         </ul>
       </div>
     </div>
-    <p>Your calendar is read and changed straight from your device. To keep you signed in, the Service Provider's server
-      keeps the long-lived sign-in token Google issues, encrypted with a key that only your signed-in device holds,
-      and uses it only to give that device a new hour-long access token. It never reads your calendar itself. If Google
-      issues no such token, your sign-in lasts an hour at a time, until you choose to stay signed in. Logging out deletes
+    <p>Your calendar is read and changed straight from your device. Your sign-in lasts an hour at a time, and
+      nothing about it is kept on the Service Provider's server, unless you choose to stay signed in. The server then keeps
+      the long-lived sign-in token Google issues, encrypted with a key that only your signed-in device holds, and uses it
+      only to give that device a new hour-long access token. It never reads your calendar itself. Logging out deletes
       the token from the server, and a token unused for 180 days is deleted automatically. Logging out doesn't withdraw the
       permission you gave the Application at Google, so that signing in again doesn't ask for it again. You can withdraw it
       at any time from your

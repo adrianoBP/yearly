@@ -116,9 +116,54 @@ h2 {
   width: 1.15rem;
 }
 
-.note {
+/* The empty first column keeps the pill centred under the main button */
+.stay {
+  display: grid;
+  grid-template-columns: 2rem auto 2rem;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: -0.35rem;
+}
+
+/* A softer Continue with Google: the same movement, from .btn */
+.stay .btn {
+  grid-column: 2;
+  height: 2.1rem;
+  padding: 0 1rem;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: transparent;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.stay .btn:hover {
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+/* Scrolls with the page, unlike the menus in the app's fixed header */
+#sign-in-info {
+  position: absolute;
+  right: 0;
+  left: 0;
+  width: min(20rem, 100% - 2rem);
+  margin-inline: auto;
+  padding: 0.8rem 1rem;
   font-size: 0.85rem;
+  line-height: 1.5;
+  text-align: left;
   color: var(--text-muted);
+  transform-origin: top;
+}
+
+#sign-in-info p + p {
+  margin-top: 0.6rem;
+}
+
+#sign-in-info strong {
+  display: block;
+  color: var(--text);
 }
 
 /* The app itself. Phones see the first months at a readable size instead of twelve tiny ones */

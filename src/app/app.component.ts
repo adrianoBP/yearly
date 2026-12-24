@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
@@ -10,10 +11,11 @@ import { WindowsService } from './windows/windows.service';
 
 /** Soon after a deploy, yet light on Firebase's free 10 GB a month: each check is about 3 KB */
 const UPDATE_CHECK_MS = 2 * 60_000;
+const SIGN_IN_CHECK_MS = 30_000;
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [DatePipe, RouterOutlet],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
@@ -86,5 +88,6 @@ export class AppComponent {
     this.server.start();
     swUpdate.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() => this.updateReady.set(true));
     setInterval(() => this.checkForUpdate(), UPDATE_CHECK_MS);
+    setInterval(() => this.auth.checkHour(), SIGN_IN_CHECK_MS);
   }
 }

@@ -30,7 +30,32 @@
       </span>
       Continue with Google
     </button>
-    <p class="note">Free and open source. Your events stay in Google Calendar.</p>
+    <!-- Apart from the main button, which must never make Google ask for permission a second time (Marketplace rules) -->
+    @if (utilService.serverUrl) {
+      <div class="stay">
+        <button class="btn"
+                (click)="login(true)">
+          <svg [appIcon]="stayIcon" />
+          Continue and stay signed in
+        </button>
+        <button class="icon-btn"
+                popovertarget="sign-in-info"
+                aria-label="What's the difference?"
+                title="What's the difference?"
+                (click)="placeInfo($event, info)">
+          <svg [appIcon]="infoIcon" />
+        </button>
+      </div>
+      <div #info
+           id="sign-in-info"
+           class="menu"
+           popover>
+        <p><strong>Continue with Google</strong> Signs you in for an hour. You can extend it, or choose to stay signed in
+          later.</p>
+        <p><strong>Continue and stay signed in</strong> Keeps this device signed in until you log out. Notifications need
+          this.</p>
+      </div>
+    }
   </section>
 
   <!-- An empty year, then the same one with its events drawing in; made by docs/screenshots/take.mjs guide -->

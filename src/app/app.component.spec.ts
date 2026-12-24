@@ -11,7 +11,7 @@ import { WindowsService } from './windows/windows.service';
 describe('AppComponent', () => {
   const windowOpen = signal(false);
 
-  const setUp = (auth: Partial<AuthService> = {}) => {
+  const setUp = (auth: Partial<AuthService> = { checkHour: () => {} }) => {
     const swUpdate = { isEnabled: true, versionUpdates: new Subject<{ type: string }>(), checkForUpdate: vi.fn().mockResolvedValue(false) };
     TestBed.configureTestingModule({
       imports: [AppComponent],
@@ -76,10 +76,12 @@ describe('AppComponent', () => {
   it('offers to stay signed in once no panel is open, and always when the sign-in ran out', () => {
     const hourLong = signal('ask');
     const needsSignIn = signal(false);
+    const endsAt = signal<number | null>(null);
     const auth = {
       isLoggedIn: true,
       get hourLong() { return hourLong(); },
       get needsSignIn() { return needsSignIn(); },
+      get endsAt() { return endsAt(); },
       notNow: vi.fn(),
       signIn: vi.fn(),
     };
@@ -99,9 +101,13 @@ describe('AppComponent', () => {
 
     hourLong.set('later');
     expect(buttons()).toEqual([]);
+    endsAt.set(Date.now());
+    expect(buttons().map((button) => button.textContent)).toEqual(['Not now', 'Extend by an hour', 'Stay signed in']);
+    buttons()[1].click();
+    expect(auth.signIn).toHaveBeenLastCalledWith();
     needsSignIn.set(true);
     windowOpen.set(true);
-    expect(buttons().map((button) => button.textContent)).toEqual(['Stay signed in']);
+    expect(buttons().map((button) => button.textContent)).toEqual(['Sign in for an hour', 'Stay signed in']);
     windowOpen.set(false);
   });
 });

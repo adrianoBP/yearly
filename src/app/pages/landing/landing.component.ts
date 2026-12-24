@@ -15,6 +15,8 @@ import { UtilService } from '../../services/util.service';
 export class LandingComponent {
   sponsorIcon = lucide.Heart;
   tipIcon = lucide.Coffee;
+  stayIcon = lucide.KeyRound;
+  infoIcon = lucide.Info;
 
   constructor(
     public authService: AuthService,
@@ -26,8 +28,13 @@ export class LandingComponent {
     effect(() => statistics.answer() === 'yes' && statistics.count('visit'));
   }
 
-  async login() {
-    if (!this.authService.isLoggedIn) await this.authService.signIn();
+  /** Under its button; the button's popovertarget then shows it */
+  placeInfo(event: MouseEvent, info: HTMLElement) {
+    info.style.top = `${(event.currentTarget as HTMLElement).getBoundingClientRect().bottom + scrollY + 6}px`;
+  }
+
+  async login(stay = false) {
+    if (!this.authService.isLoggedIn) await this.authService.signIn(stay);
     this.router.navigate(['/home']);
   }
 }

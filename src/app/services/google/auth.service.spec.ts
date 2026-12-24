@@ -50,7 +50,7 @@ describe('GoogleAuthService sign-in', () => {
     localStorage.setItem('googleSession', 's');
     server.mockImplementation(async (url: string) => new Response('', { status: url.includes('/auth/refresh') ? 401 : 200 }));
     const auth = create();
-    await expect(auth.getAccessTokenAsync()).rejects.toContain('Stay signed in');
+    await expect(auth.getAccessTokenAsync()).rejects.toContain('Sign in again');
     expect([auth.needsSignIn(), auth.hourLong()]).toEqual([true, 'ask']);
     expect(signIn).not.toHaveBeenCalled();
     vi.restoreAllMocks();
@@ -94,13 +94,86 @@ describe('GoogleAuthService sign-in', () => {
       localStorage.setItem('googleAccessToken', JSON.stringify({ token: 'old', expiryDate: new Date(0) }));
       used(true);
       const auth = create();
-      await expect(auth.getAccessTokenAsync()).rejects.toContain('Stay signed in');
+      await expect(auth.getAccessTokenAsync()).rejects.toContain('Sign in again');
       expect(auth.needsSignIn()).toBe(true);
       expect(signIn).not.toHaveBeenCalled();
 
       used(false);
       await expect(create().completeSignIn()).rejects.toBe('left for Google');
       expect(signIn).toHaveBeenCalledExactlyOnceWith(false, true);
+    });
+  });
+
+  it('asks to stay signed in only when told to, and otherwise signs in for an hour without offering it again', async () => {
+    const assign = vi.fn();
+    const asked = async (stay: boolean) => {
+      assign.mockReset();
+      vi.stubGlobal('location', { origin: 'http://localhost', assign });
+      void create().signIn(stay);
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
+      vi.unstubAllGlobals();
+      vi.stubGlobal('fetch', server);
+      return new URL(assign.mock.lastCall![0]).searchParams;
+    };
+    localStorage.setItem('googleLoginHint', 'me@example.com');
+    const stay = await asked(true);
+    expect(['prompt', 'response_type', 'access_type'].map((key) => stay.get(key))).toEqual(['consent', 'code', 'offline']);
+    const hour = await asked(false);
+    expect(['prompt', 'response_type', 'access_type'].map((key) => hour.get(key))).toEqual([null, 'token', null]);
+
+    history.replaceState(null, '', `/#${new URLSearchParams({ state: hour.get('state')!, access_token: 't', expires_in: '3600', scope: CALENDAR })}`);
+    const auth = create();
+    await auth.completeSignIn();
+    expect([auth.isLoggedIn, auth.hourLong(), localStorage.getItem('googleSession')]).toEqual([true, 'later', null]);
+  });
+
+  describe('as an hour-long sign-in ends', () => {
+    const MINUTE = 60_000;
+    const keep = (token: string, minutes: number) =>
+      localStorage.setItem('googleAccessToken', JSON.stringify({ token, expiryDate: new Date(Date.now() + minutes * MINUTE) }));
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: true }, configurable: true });
+      localStorage.setItem('googleSignInForAnHour', 'ask');
+      keep('a', 60);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (navigator as any).userActivation;
+    });
+    const after = (auth: GoogleAuthService, minutes: number) => {
+      vi.setSystemTime(Date.now() + minutes * MINUTE);
+      auth.checkHour();
+    };
+
+    it('warns near the end, also after an earlier not now, then asks to sign in again', async () => {
+      const auth = create();
+      auth.notNow();
+      after(auth, 50);
+      expect(auth.endsAt()).toBeNull();
+      after(auth, 6);
+      expect(auth.endsAt()).toBe(Date.now() + 4 * MINUTE);
+      auth.notNow();
+      after(auth, 1);
+      expect(auth.endsAt()).toBeNull();
+      expect(auth.needsSignIn()).toBe(false);
+      after(auth, 4);
+      await vi.waitFor(() => expect(auth.needsSignIn()).toBe(true));
+    });
+
+    it('stops once another tab has signed in again, and never warns a sign-in that lasts', () => {
+      const auth = create();
+      after(auth, 56);
+      expect(auth.endsAt()).not.toBeNull();
+      keep('b', 60);
+      after(auth, 0);
+      expect(auth.endsAt()).toBeNull();
+
+      localStorage.removeItem('googleSignInForAnHour');
+      localStorage.setItem('googleSession', 's');
+      const staying = create();
+      after(staying, 58);
+      expect(staying.endsAt()).toBeNull();
     });
   });
 

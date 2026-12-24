@@ -18,18 +18,22 @@ interface PendingSignIn {
   verifier: string;
   /** Asked without a screen, so Google may answer that it needs one */
   quiet: boolean;
+  /** Asked to stay signed in, rather than for an hour */
+  stay: boolean;
 }
+
+/** How long before an hour-long sign-in ends the user is warned */
+const WARN_MS = 5 * 60_000;
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomText = (bytes: number) => base64url(crypto.getRandomValues(new Uint8Array(bytes)));
 
 /**
- * Google sign-in by redirect (no popup). With the Yearly server, Google sends back a code that the server swaps for a
- * long-lived refresh token, so the device stays signed in and gets fresh access tokens without asking
- * (server/yearly-server.mjs, "Staying signed in"). Without it, or while it's down, Google sends an access token that
- * lasts an hour. Google leaves the refresh token out when everything was granted before (on another device, say), unless its
- * permission screen is shown again: the sign-in then lasts an hour too, until the user picks "Stay signed in".
+ * Google sign-in by redirect (no popup). It lasts an hour: Google sends back an access token, and nothing is kept on the
+ * server. When the user picks "Stay signed in", Google sends a code that the Yearly server swaps for a long-lived refresh
+ * token, and the device then gets fresh access tokens without asking (server/yearly-server.mjs, "Staying signed in").
+ * Without the server, or while it's down, every sign-in lasts an hour.
  */
 @Injectable({ providedIn: 'root' })
 export class GoogleAuthService {
@@ -46,8 +50,12 @@ export class GoogleAuthService {
   /** The Yearly server session's secret, which keeps this device signed in (and lets it turn notifications on) */
   static readonly SESSION_KEY = 'googleSession';
   private static readonly HOUR_LONG_KEY = 'googleSignInForAnHour';
-  /** Set while the sign-in lasts an hour for want of a refresh token: 'ask' offers to stay signed in, 'later' was told not now (until logging out) */
+  /** Set while the sign-in lasts an hour: 'ask' offers to stay signed in, 'later' was told not to (until logging out) */
   readonly hourLong = signal(localStorage.getItem(GoogleAuthService.HOUR_LONG_KEY));
+  /** When an hour-long sign-in ends, once that's near and until the user says not now */
+  readonly endsAt = signal<number | null>(null);
+  /** The token whose end the user has been warned about */
+  private warnedToken?: string;
   private PENDING_KEY = 'googleSignIn';
   /** Set for this tab when the server can't keep sign-ins, so the next one asks Google for an hour-long one */
   private NO_SERVER_KEY = 'googleSignInWithoutServer';
@@ -70,15 +78,19 @@ export class GoogleAuthService {
   ) {
     // Calendar details left by the removed "Ask your calendar" chat
     localStorage.removeItem('askThread');
-    try {
-      this.tokenDetails = JSON.parse(localStorage.getItem(GoogleAuthService.ACCESS_TOKEN_KEY) as string);
-    } catch (e) {
-      this.tokenDetails = null;
-    }
+    this.tokenDetails = this.storedToken();
 
     // A server session renews the token by itself, now or once back online. Without one, an expired token
     // means signing in again, except offline, where the service worker's cache answers the requests
     this.isLoggedIn = this.session != null || (this.tokenDetails != null && (!this.expired || !navigator.onLine));
+  }
+
+  private storedToken(): TokenDetails | null {
+    try {
+      return JSON.parse(localStorage.getItem(GoogleAuthService.ACCESS_TOKEN_KEY) as string);
+    } catch {
+      return null;
+    }
   }
 
   /** Also true a minute early, so a request never leaves with a token about to run out */
@@ -90,11 +102,12 @@ export class GoogleAuthService {
    * Sends the page to Google's sign-in, which comes back to / (see completeSignIn).
    * Google shows its permission screen when something isn't granted yet. `stay` shows it regardless, for the refresh token
    * that comes with it: only when the user asks, as the Google Workspace Marketplace allows no second one after installing.
+   * Otherwise no refresh token is asked for, so nobody stays signed in without choosing to.
    * `quiet` never shows any screen: Google signs in for another hour, or answers that it can't without one.
    */
   async signIn(stay = false, quiet = false): Promise<never> {
-    const server = !quiet && !sessionStorage.getItem(this.NO_SERVER_KEY) && (await this.server.check());
-    const pending: PendingSignIn = { state: randomText(16), verifier: randomText(32), quiet };
+    const server = stay && !sessionStorage.getItem(this.NO_SERVER_KEY) && (await this.server.check());
+    const pending: PendingSignIn = { state: randomText(16), verifier: randomText(32), quiet, stay };
     sessionStorage.setItem(this.PENDING_KEY, JSON.stringify(pending));
     const hint = localStorage.getItem(GoogleAuthService.LOGIN_HINT_KEY);
     const params = new URLSearchParams({
@@ -107,7 +120,7 @@ export class GoogleAuthService {
     });
     if (hint) params.set('login_hint', hint);
     if (quiet) params.set('prompt', 'none');
-    else if (stay && server) params.set('prompt', 'consent');
+    else if (server) params.set('prompt', 'consent');
     else if (!hint) params.set('prompt', 'select_account');
     if (server) {
       const challenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pending.verifier));
@@ -156,6 +169,9 @@ export class GoogleAuthService {
       const code = answer.get('code');
       if (code == null) {
         this.saveToken(answer.get('access_token') ?? '', Number(answer.get('expires_in')));
+        // Asked to stay while the server was down: offered again once it answers
+        const canStay = this.utilService.serverAddress && !sessionStorage.getItem(this.NO_SERVER_KEY);
+        if (this.session == null && canStay && !pending.quiet) this.setHourLong(pending.stay ? 'ask' : 'later');
       } else {
         const response = await fetch(`${this.utilService.serverAddress}/auth/token${this.statistics.query}`, {
           method: 'POST',
@@ -166,7 +182,7 @@ export class GoogleAuthService {
         if (response.status === 503) {
           // The server isn't set up to keep sign-ins: ask Google again, for an hour-long one
           sessionStorage.setItem(this.NO_SERVER_KEY, '1');
-          await this.signIn();
+          await this.signIn(pending.stay);
         }
         if (!response.ok) throw `The Yearly server couldn't finish the sign-in (${response.status}). Try again.`;
         const { session, accessToken, expiresIn } = await response.json();
@@ -180,7 +196,7 @@ export class GoogleAuthService {
       this.justSignedIn = true;
     } catch (e) {
       // The server went down on the way: Google can still sign in for an hour
-      if (typeof e !== 'string' && navigator.onLine && !(await this.server.check())) await this.signIn();
+      if (typeof e !== 'string' && navigator.onLine && !(await this.server.check())) await this.signIn(pending.stay);
       this.signInError = typeof e === 'string' ? e : "Couldn't reach the Yearly server to finish the sign-in. Try again.";
     }
   }
@@ -227,7 +243,7 @@ export class GoogleAuthService {
       this.server.hideNotice(false);
     }
     throw canStay && !this.server.down()
-      ? 'Your sign-in ran out. Choose “Stay signed in” to carry on.'
+      ? 'Your sign-in ran out. Sign in again to carry on.'
       : "Your sign-in ran out, and the Yearly server can't be reached to renew it.";
   }
 
@@ -275,6 +291,34 @@ export class GoogleAuthService {
     if (state) localStorage.setItem(GoogleAuthService.HOUR_LONG_KEY, state);
     else localStorage.removeItem(GoogleAuthService.HOUR_LONG_KEY);
     this.hourLong.set(state);
+  }
+
+  notNow() {
+    this.setHourLong('later');
+    // Said before the end was near, it doesn't cover the warning still to come
+    if (this.endsAt()) this.warnedToken = this.tokenDetails?.token;
+    this.endsAt.set(null);
+  }
+
+  /**
+   * Warns shortly before an hour-long sign-in ends, and asks to sign in again once it has, before a change fails to save.
+   * Called every so often rather than at a set time, as timers stand still while a computer sleeps.
+   */
+  checkHour() {
+    if (!this.isLoggedIn) return;
+    const stored = this.storedToken();
+    if (stored && stored.token !== this.tokenDetails?.token) {
+      // Another tab signed in again
+      this.tokenDetails = stored;
+      this.session = localStorage.getItem(GoogleAuthService.SESSION_KEY);
+      this.hourLong.set(localStorage.getItem(GoogleAuthService.HOUR_LONG_KEY));
+      this.needsSignIn.set(false);
+    }
+    if (!this.hourLong() || this.tokenDetails == null) return this.endsAt.set(null);
+    const end = new Date(this.tokenDetails.expiryDate).getTime();
+    const left = end - Date.now();
+    this.endsAt.set(left > 0 && left <= WARN_MS && this.tokenDetails.token !== this.warnedToken ? end : null);
+    if (left <= 0 && !this.needsSignIn()) this.getAccessTokenAsync().catch(() => {});
   }
 
   logOut(): void {

@@ -9,9 +9,9 @@ One small Node file with no dependencies, for four jobs the browser can't do alo
   one as a push notification when it's due, then deletes it. It never sees API keys.
 - **Staying signed in:** Google's browser sign-in lasts an hour, and renewing it needs the client secret, which can't
   live in a browser. The server keeps Google's long-lived sign-in token, encrypted with a key only the signed-in
-  device has, and hands that device a fresh hour-long token when it asks. Google only sends that token with its permission
-  screen, which it skips when everything was granted before (on another device, say). The sign-in then lasts an hour, and
-  the app offers to stay signed in, which shows that screen once.
+  device has, and hands that device a fresh hour-long token when it asks. This only happens on devices
+  where the user picks **Stay signed in**. Google only sends that token with its permission screen, so picking it shows that
+  screen, even when everything was granted before.
 - **Statistics:** it counts how many devices use Yearly and, on devices that allow it, from where, on what and with which
   features, and draws them on a private [dashboard](#statistics).
 

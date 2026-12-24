@@ -42,8 +42,8 @@ Exactly these four, both here and on the consent screen (**Google Auth Platform 
 `src/app/app.config.ts`). Paste the whole addresses: Google's list has narrower calendar scopes with similar names, and with
 those the app asks for permissions again after installing, which Google rejects.
 
-Before submitting, install Yearly from the listing with an account that has never used it, open it and sign in. No second
-permission screen may appear, unless you click **Stay signed in**.
+Before submitting, install Yearly from the listing with an account that has never used it, open it and click **Continue with
+Google**. No second permission screen may appear. **Continue and stay signed in** shows Google's screen again on purpose.
 
 | Scope | Why Yearly needs it (also useful for the verification form) |
 |---|---|

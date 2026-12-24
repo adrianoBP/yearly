@@ -40,13 +40,22 @@ export class AuthService {
     return this.authService.leaving;
   }
 
-  /** The sign-in lasts an hour, until the user chooses to stay signed in: 'ask' offers it, 'later' was told not now, until logging out */
+  /** The sign-in lasts an hour, until the user chooses to stay signed in: 'ask' offers it, 'later' was told not to, until logging out */
   get hourLong(): string | null {
     return this.authService.hourLong();
   }
 
+  /** When that hour ends, once it's near and until notNow */
+  get endsAt(): number | null {
+    return this.authService.endsAt();
+  }
+
+  checkHour(): void {
+    this.authService.checkHour();
+  }
+
   notNow(): void {
-    this.authService.setHourLong('later');
+    this.authService.notNow();
   }
 
   offerToStay(): void {
@@ -62,6 +71,11 @@ export class AuthService {
   /** Leaves for Google's sign-in page, which comes back to init. To stay signed in, Google shows its permission screen */
   async signIn(stay = false): Promise<void> {
     await this.authService.signIn(stay);
+  }
+
+  /** Once it ran out: for another hour if that's what the user chose, otherwise to stay signed in */
+  signInAgain(): Promise<void> {
+    return this.signIn(this.hourLong !== 'later');
   }
 
   logOut(): void {
