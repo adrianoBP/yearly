@@ -6,7 +6,7 @@
     "start": "ng serve",
     "server": "node --env-file-if-exists=server/google.env server/yearly-server.mjs",
     "build": "ng build",
-    "extension": "ng build --configuration production,extension && esbuild extension/background.ts --bundle --minify --outfile=dist/extension/background.js",
+    "extension": "ng build --configuration production,extension && esbuild extension/background.ts extension/yearly-site.ts --bundle --minify --outdir=dist/extension",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },

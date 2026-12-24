@@ -6,6 +6,7 @@
   "files": [
     "main.ts",
     "background.ts",
+    "yearly-site.ts",
     "chrome.d.ts"
   ],
   "include": []

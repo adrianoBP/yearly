@@ -41,6 +41,9 @@ export class PopupComponent {
   events = signal<Event[] | null>(null);
   error = signal('');
   filter = signal('');
+  /** Whether the calendars are the ones chosen in Yearly (yearly-site.ts), rather than those ticked in Google Calendar */
+  matched = signal(true);
+  private loads = 0;
   /** What can still be pinned */
   shown = computed(() => {
     const words = this.filter().trim().toLowerCase();
@@ -53,21 +56,34 @@ export class PopupComponent {
     // The toolbar button is drawn by background.ts, which can't read localStorage
     effect(() => void chrome.storage.local.set({ pins: this.countdowns.pins() }));
     if (this.auth.isLoggedIn) this.load();
+    // Changed in Yearly just before opening this
+    chrome.storage.onChanged.addListener((changes) => {
+      if ('calendars' in changes && this.auth.isLoggedIn) this.load();
+    });
   }
 
-  /** What's to come in the next year, from the calendars ticked in Google Calendar and without repeating events */
+  /** What's to come in the next year, with the calendars and filters of Yearly's year view */
   async load() {
+    const load = ++this.loads;
     this.error.set('');
     try {
+      const { calendars: chosen } = await chrome.storage.local.get('calendars');
+      this.matched.set(this.sample || !!chosen);
+      if (chosen) this.settings.setSettings({ calendars: chosen });
       const calendars = await this.calendar.getCalendars();
       const { calendars: settings } = this.settings.addCalendars(calendars);
       const events = await this.calendar.getEventsIn(calendars, settings, new Date(), moment().add(1, 'year').toDate());
+      if (load !== this.loads) return; // The choice changed meanwhile
+      const hidden = new Set(settings.filter((c) => c.hideInYear).map((c) => c.id));
       // shortcut: a pinned event that moves in Google Calendar only catches up when the popup opens; load in background.ts to fix
       this.countdowns.refresh(events);
       this.events.set(
-        events.filter((event) => event.startMoment.isAfter() && !isTask(event)).sort((a, b) => a.startMoment.valueOf() - b.startMoment.valueOf())
+        events
+          .filter((event) => event.startMoment.isAfter() && !isTask(event) && !hidden.has(event.calendarId))
+          .sort((a, b) => a.startMoment.valueOf() - b.startMoment.valueOf())
       );
     } catch (e) {
+      if (load !== this.loads) return;
       console.error(e);
       this.error.set("Couldn't load your calendar. Check your connection and try again.");
     }
@@ -116,7 +132,7 @@ export class PopupComponent {
   async logOut() {
     this.auth.logOut();
     localStorage.removeItem('settings');
-    await Promise.all([chrome.storage.local.remove('pins'), chrome.storage.session.remove('text')]);
+    await Promise.all([chrome.storage.local.remove(['pins', 'calendars']), chrome.storage.session.remove('text')]);
     location.reload();
   }
 }

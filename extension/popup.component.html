@@ -87,6 +87,9 @@
                (input)="filter.set(search.value)">
       </label>
     </div>
+    @if (!matched()) {
+      <p class="note">These are the calendars ticked in Google Calendar. Open Yearly once in this browser to use the ones you chose there.</p>
+    }
     @if (error()) {
       <p class="error"
          role="alert">{{ error() }}</p>

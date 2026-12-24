@@ -7,5 +7,10 @@
   "icons": { "128": "icon-128x128.png" },
   "action": { "default_title": "Yearly", "default_popup": "popup.html" },
   "background": { "service_worker": "background.js" },
-  "permissions": ["alarms", "contextMenus", "identity", "storage"]
+  "content_scripts": [{ "matches": ["https://yearly.adrianobp.dev/*"], "js": ["yearly-site.js"] }],
+  "permissions": ["alarms", "contextMenus", "identity", "storage"],
+  "oauth2": {
+    "client_id": "1065910070716-4m0gh3m85gkvmagvaj1jl7g06l2p85p7.apps.googleusercontent.com",
+    "scopes": ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events"]
+  }
 }

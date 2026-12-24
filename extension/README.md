@@ -8,6 +8,9 @@ One toolbar button for the events in your Google Calendar. Not published yet.
 
 Click a date under **Coming up** to open that day in Yearly, through a link such as `/#day=2027-01-20`.
 
+**Calendars:** it shows the calendars and filters chosen in Yearly's settings, copied whenever Yearly is open in the same
+Chrome ([yearly-site.ts](yearly-site.ts)). Until then, it uses the calendars ticked in Google Calendar.
+
 It reuses the app's own code and styles. Chrome keeps and renews the Google sign-in itself, so the Yearly server isn't
 used. That works in Google Chrome only: Edge and Brave don't have Chrome's Google sign-in.
 
@@ -18,21 +21,17 @@ npm run extension
 ```
 
 In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick `dist/extension`.
-After building again, press ↻ on its card. It starts on the app's sample year, without Google.
+After building again, press ↻ on its card.
 
-## Use your own calendar
+Google only lets it sign in under the extension ID its client was made for. An unpacked extension's ID comes from its
+folder's path, so from another folder or computer:
 
-1. Load it as above, and copy its **ID** from `chrome://extensions`. It stays the same while the folder does.
-2. In the app's Google Cloud project, open **Google Auth Platform → Clients → Create client**, choose **Chrome
-   extension**, and paste the ID as the **Item ID**.
-3. Add the client to [manifest.json](manifest.json) (its ID isn't a secret), build again and press ↻:
+1. Copy the **ID** from `chrome://extensions`.
+2. In the Google Cloud project, open **Google Auth Platform → Clients → Create client**, choose **Chrome Extension**, and
+   paste the ID as the **Item ID**.
+3. Put the new client's ID in [manifest.json](manifest.json) (it isn't a secret), build again and press ↻.
 
-   ```json
-   "oauth2": {
-     "client_id": "<the client ID>",
-     "scopes": ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events"]
-   }
-   ```
+Without `oauth2` in the manifest, it runs on the app's sample year and saves nothing.
 
 ## Before publishing
 
